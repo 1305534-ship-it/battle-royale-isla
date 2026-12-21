@@ -182,7 +182,7 @@ details ul{margin:6px 0 0;padding-left:18px}
     <div class="row three">
       <label for="teams">Modo<select id="teams"><option value="1" selected>Solo</option><option value="2">Dúos</option><option value="4">Escuadras</option></select></label>
       <label for="bots">Bots<select id="bots"><option>0</option><option>5</option><option selected>10</option><option>15</option><option>20</option></select></label>
-      <label for="diff">Dificultad<select id="diff"><option value="0">Fáciles</option><option value="1" selected>Normales</option><option value="2">Difíciles</option></select></label>
+      <label for="diff">Dificultad<select id="diff"><option value="0">Fáciles</option><option value="1" selected>Normales</option><option value="2">Difíciles</option><option value="3">Extremos</option></select></label>
     </div>
     <button id="solo" class="primary">JUGAR SOLO CON BOTS</button>
     <button id="keysbtn">⌨ Teclas (cambiar controles)</button>
@@ -203,7 +203,7 @@ details ul{margin:6px 0 0;padding-left:18px}
         <li><b><i data-k="fire"></i> disparar</b> (mantener para ráfaga) · <b><i data-k="aim"></i> apuntar</b> · también vale el clic izquierdo y derecho · con mira, <i data-k="sprint"></i> contiene la respiración · <i data-k="reload"></i> recargar</li>
         <li><i data-k="use"></i> coger · 1 y 2 o rueda: cambiar de arma · <i data-k="heal"></i> botiquín · <i data-k="gren"></i> granada · <i data-k="map"></i> mapa</li>
         <li>Tiendas (puestos con el letrero TIENDA, cuadrados amarillos en el mapa): <i data-k="use"></i> para abrir · compra armas, objetos o revive a un compañero eliminado</li>
-        <li><i data-k="wall"></i> poner un muro de hielo (para cubrirte) · <i data-k="ability"></i> usar tu habilidad</li>
+        <li>Mantén <i data-k="wall"></i> para ver dónde irá el muro de hielo (apunta más cerca o más lejos) y suéltala para ponerlo · <i data-k="ability"></i> usar tu habilidad</li>
         <li><i data-k="veh"></i> subir o bajar de un vehículo · <i data-k="seat"></i> cambiar de asiento · al volante: <i data-k="fwd"></i><i data-k="back"></i> acelerar/frenar, <i data-k="left"></i><i data-k="right"></i> girar, <i data-k="jump"></i> freno de mano · los pasajeros pueden disparar</li>
       </ul>
     </details>
@@ -220,7 +220,7 @@ details ul{margin:6px 0 0;padding-left:18px}
     <div class="row three" id="hostopts">
       <label for="lteams">Modo<select id="lteams"><option value="1" selected>Solo</option><option value="2">Dúos</option><option value="4">Escuadras</option></select></label>
       <label for="lbots">Bots<select id="lbots"><option>0</option><option>5</option><option selected>10</option><option>15</option><option>20</option></select></label>
-      <label for="ldiff">Dificultad<select id="ldiff"><option value="0">Fáciles</option><option value="1" selected>Normales</option><option value="2">Difíciles</option></select></label>
+      <label for="ldiff">Dificultad<select id="ldiff"><option value="0">Fáciles</option><option value="1" selected>Normales</option><option value="2">Difíciles</option><option value="3">Extremos</option></select></label>
     </div>
     <p id="lstatus" class="note"></p>
     <button id="start" class="primary">EMPEZAR PARTIDA</button>
@@ -466,11 +466,27 @@ function rawH(x, z) {
 }
 for (let i = 0; i <= SEG; i++) for (let j = 0; j <= SEG; j++) heights[i * W1 + j] = rawH(-HALF + j * CELL, -HALF + i * CELL);
 // Biomas suaves: pradera (base), bosque y campos secos; en lo alto, colinas rocosas.
-function biomeAt(x, z) {
-  const forest = smooth(0.5, 0.6, fbm(x * 0.0042 + 21.3, z * 0.0042 + 7.9, 3));
-  const dry = smooth(0.53, 0.63, fbm(x * 0.0042 + 61.7, z * 0.0042 + 33.1, 3)) * (1 - forest);
-  return { forest, dry, meadow: Math.max(0, 1 - forest - dry) };
+// Biomas templados que se mezclan poco a poco (nada de desierto junto a nieve):
+// pradera, pradera de flores, bosque, bosque otoñal, pinar (en lo alto), humedal (en lo bajo) y campos secos.
+function biomeAt(x, z, h) {
+  if (h == null) h = groundAt(x, z);
+  const f = smooth(0.5, 0.6, fbm(x * 0.0042 + 21.3, z * 0.0042 + 7.9, 3));
+  const d = smooth(0.56, 0.66, fbm(x * 0.0042 + 61.7, z * 0.0042 + 33.1, 3)) * (1 - f);
+  const au = smooth(0.48, 0.58, fbm(x * 0.006 + 5.1, z * 0.006 + 91.7, 2));
+  const pine = smooth(13, 19, h) * smooth(0.42, 0.52, fbm(x * 0.005 + 140.2, z * 0.005 + 12.6, 2));
+  const marsh = (1 - smooth(4.5, 7.5, h)) * smooth(0.5, 0.58, fbm(x * 0.007 + 77.7, z * 0.007 + 201.3, 2)) * (1 - d) * (1 - pine);
+  const fl = smooth(0.55, 0.63, fbm(x * 0.008 + 300.1, z * 0.008 + 44.4, 2));
+  const rem = Math.max(0, 1 - pine - marsh), fo = f * rem, dry = d * rem, mead = Math.max(0, rem - fo - dry);
+  return { pine, marsh, forest: fo * (1 - au), autumn: fo * au, dry, flowers: mead * fl, meadow: mead * (1 - fl) };
 }
+const BIOME_COL = { meadow: [0x7cb35a, 0x62a04a], flowers: [0x88ba5e, 0x79ae52], forest: [0x4a8a3e, 0x3b7434], autumn: [0x948c42, 0x7f7437], pine: [0x4d7346, 0x40633b], marsh: [0x4a7653, 0x3a6347], dry: [0xb0ad62, 0x9fa257] };
+const _bcA = new T.Color(), _bcB = new T.Color();
+function biomeColor(bm, nn, out) {
+  let r = 0, g = 0, b = 0;
+  for (const k in BIOME_COL) { const w = bm[k]; if (!w) continue; _bcA.setHex(BIOME_COL[k][0]).lerp(_bcB.setHex(BIOME_COL[k][1]), nn); r += _bcA.r * w; g += _bcA.g * w; b += _bcA.b * w; }
+  return out.setRGB(r, g, b);
+}
+const ponds = [];   // charcas del humedal (solo decoración)
 function groundAt(x, z) {
   const fx = (x + HALF) / CELL, fz = (z + HALF) / CELL;
   if (fx < 0 || fz < 0 || fx >= SEG || fz >= SEG) return -9;
@@ -494,9 +510,8 @@ function groundAt(x, z) {
     if (h < 0) tmp.copy(wet);
     else if (h < 2.4) tmp.copy(sand);
     else {
-      const bm = biomeAt(x, z), nn = fbm(x * 0.03, z * 0.03, 2);
-      c1.copy(mA).lerp(mB, nn); c2.copy(fA).lerp(fB, nn); c3.copy(dA).lerp(dB, nn);
-      tmp.setRGB(c1.r * bm.meadow + c2.r * bm.forest + c3.r * bm.dry, c1.g * bm.meadow + c2.g * bm.forest + c3.g * bm.dry, c1.b * bm.meadow + c2.b * bm.forest + c3.b * bm.dry);
+      const bm = biomeAt(x, z, h), nn = fbm(x * 0.03, z * 0.03, 2);
+      biomeColor(bm, nn, tmp);
       if (h > 24) tmp.lerp(hiC, smooth(24, 34, h) * 0.7);
       if (h > 32) tmp.lerp(rock, smooth(32, 46, h));
       if (h < 3.4) tmp.lerp(sand, 1 - smooth(2.4, 3.4, h));
@@ -713,16 +728,25 @@ const shops = [];
   const pines = [], rounds = [], palms = [];
   let tries = 0;
   const acacias = [];
-  while (pines.length + rounds.length + palms.length + acacias.length < 620 && tries++ < 30000) {
+  const autumns = [], willows = [];
+  const DENS = [['forest', 1], ['autumn', 0.95], ['pine', 0.5], ['meadow', 0.22], ['flowers', 0.1], ['marsh', 0.2], ['dry', 0.1]];
+  while (pines.length + rounds.length + palms.length + acacias.length + autumns.length + willows.length < 720 && tries++ < 40000) {
     const x = (rng() * 2 - 1) * ISL, z = (rng() * 2 - 1) * ISL, h = groundAt(x, z);
     if (h < 2.3 || h > 38 || near(x, z)) continue;
     const t = [x, h, z, 0.8 + rng() * 0.6, rng()];
-    if (h < 5.5) { if (rng() < 0.6) palms.push(t); continue; }
-    const bm = biomeAt(x, z);
-    // Densidad según el bioma: bosque muy poblado, pradera con árboles sueltos, campos secos casi despejados
-    if (rng() > bm.forest * 1.0 + bm.meadow * 0.22 + bm.dry * 0.1) continue;
-    if (bm.dry > 0.5) { t[5] = [1.35, 0.62, 1.35]; acacias.push(t); }
-    else if (h > 18 || rng() < 0.35 + bm.forest * 0.45) pines.push(t); else rounds.push(t);
+    const bm = biomeAt(x, z, h);
+    if (h < 5.5 && bm.marsh < 0.4) { if (rng() < 0.6) palms.push(t); continue; }
+    // Densidad según el bioma: bosques muy poblados, praderas con árboles sueltos, campos secos casi despejados
+    let tot = 0; for (const [k, w] of DENS) tot += bm[k] * w;
+    if (rng() > tot) continue;
+    let pick = rng() * tot, bio = 'meadow';
+    for (const [k, w] of DENS) { pick -= bm[k] * w; if (pick <= 0) { bio = k; break; } }
+    if (bio === 'dry') { t[5] = [1.35, 0.62, 1.35]; acacias.push(t); }
+    else if (bio === 'pine') pines.push(t);
+    else if (bio === 'autumn') { if (rng() < 0.15) pines.push(t); else autumns.push(t); }
+    else if (bio === 'marsh') { t[5] = [1.3, 0.78, 1.3]; willows.push(t); }
+    else if (bio === 'forest') { if (h > 18 || rng() < 0.55) pines.push(t); else rounds.push(t); }
+    else if (h > 18) pines.push(t); else rounds.push(t);
   }
   const trunkGeo = mergeGeos([[new T.CylinderGeometry(0.2, 0.32, 3.4, 6), mtx(0, 1.7, 0)]]);
   const pineGeo = mergeGeos([[new T.ConeGeometry(2.3, 3.4, 8), mtx(0, 3.9, 0)], [new T.ConeGeometry(1.8, 3.0, 8), mtx(0, 5.6, 0)], [new T.ConeGeometry(1.2, 2.6, 8), mtx(0, 7.2, 0)]]);
@@ -751,7 +775,10 @@ const shops = [];
     if (isObstacle) obstacles.push(im);
   }
   const bark = new T.MeshLambertMaterial({ color: 0x6b4a2f }), leaf = new T.MeshLambertMaterial({ color: 0xffffff });
-  inst(trunkGeo, bark, pines.concat(rounds), null, 0.45, true);
+  inst(trunkGeo, bark, pines.concat(rounds, autumns), null, 0.45, true);
+  inst(trunkGeo, bark, willows.map(t => [t[0], t[1], t[2], t[3], t[4], [1.1, 0.8, 1.1]]), null, 0.45, true);
+  inst(roundGeo, leaf, autumns, (t, c) => c.setHSL(0.02 + t[4] * 0.11, 0.62, 0.4 + t[4] * 0.08), 0, false);
+  inst(roundGeo, leaf, willows, (t, c) => c.setHSL(0.24 + t[4] * 0.04, 0.32, 0.24 + t[4] * 0.06), 0, false);
   inst(trunkGeo, bark, acacias.map(t => [t[0], t[1], t[2], t[3], t[4], [0.9, 0.75, 0.9]]), null, 0.4, true);
   inst(roundGeo, leaf, acacias, (t, c) => c.setHSL(0.16 + t[4] * 0.05, 0.42, 0.3 + t[4] * 0.08), 0, false);
   inst(pineGeo, leaf, pines, (t, c) => c.setHSL(0.36 + t[4] * 0.04, 0.42, 0.2 + t[4] * 0.08), 0, false);
@@ -785,6 +812,41 @@ const shops = [];
   });
   rockMesh.castShadow = rockMesh.receiveShadow = true;
   scene.add(rockMesh); obstacles.push(rockMesh);
+  // Juncos del humedal y flores de las praderas (decoración)
+  const reeds = [], flowers = [];
+  tries = 0;
+  while ((reeds.length < 700 || flowers.length < 1100) && tries++ < 40000) {
+    const x = (rng() * 2 - 1) * ISL, z = (rng() * 2 - 1) * ISL, h = groundAt(x, z);
+    if (h < 2.6 || h > 30 || near(x, z)) continue;
+    const bm = biomeAt(x, z, h);
+    if (reeds.length < 700 && rng() < bm.marsh * 0.9) reeds.push([x, h, z, 0.7 + rng() * 0.6, rng()]);
+    else if (flowers.length < 1100 && rng() < bm.flowers * 0.9 + bm.meadow * 0.05) flowers.push([x, h + 0.02, z, 0.7 + rng() * 0.6, rng()]);
+  }
+  const reedParts = [];
+  for (let k = 0; k < 6; k++) { const a = k / 6 * TAU; reedParts.push([new T.ConeGeometry(0.035, 1.3 + (k % 3) * 0.25, 4), mtx(Math.cos(a) * 0.18, 0.65 + (k % 3) * 0.12, Math.sin(a) * 0.18, 0.08 * Math.sin(a), 0, 0.08 * Math.cos(a))]); }
+  reedParts.push([new T.CylinderGeometry(0.05, 0.05, 0.28, 5), mtx(0.18, 1.45, 0)]);
+  inst(mergeGeos(reedParts), leaf, reeds, (t, c) => c.setHSL(0.17 + t[4] * 0.06, 0.42, 0.34 + t[4] * 0.1), 0, false);
+  const flParts = [[new T.CylinderGeometry(0.015, 0.015, 0.25, 3), mtx(0, 0.12, 0)]];
+  for (let k = 0; k < 5; k++) { const a = k / 5 * TAU; flParts.push([new T.IcosahedronGeometry(0.07, 0), mtx(Math.cos(a) * 0.08, 0.26, Math.sin(a) * 0.08)]); }
+  const FLC = [[0.93, 0.7, 0.72], [0.14, 0.85, 0.6], [0.76, 0.5, 0.66], [0, 0, 0.93], [0.58, 0.55, 0.68], [0.04, 0.8, 0.6]];
+  inst(mergeGeos(flParts), new T.MeshLambertMaterial({ color: 0xffffff }), flowers, (t, c) => { const f = FLC[Math.floor(t[4] * FLC.length)]; c.setHSL(f[0], f[1], f[2]); }, 0, false);
+  // Charcas en el humedal
+  const pondMat = new T.MeshLambertMaterial({ color: 0x2c5a60, emissive: 0x04121a, transparent: true, opacity: 0.9 });
+  tries = 0;
+  while (ponds.length < 30 && tries++ < 6000) {
+    const x = (rng() * 2 - 1) * ISL, z = (rng() * 2 - 1) * ISL, h = groundAt(x, z);
+    if (h < 2.8 || h > 9 || near(x, z)) continue;
+    if (biomeAt(x, z, h).marsh < 0.55) continue;
+    const r = 2.5 + rng() * 3;
+    let lo = h, hi = h;
+    for (let k = 0; k < 8; k++) { const a = k / 8 * TAU, g = groundAt(x + Math.cos(a) * r, z + Math.sin(a) * r); lo = Math.min(lo, g); hi = Math.max(hi, g); }
+    if (hi - lo > 0.22 || ponds.some(o => Math.hypot(o.x - x, o.z - z) < o.r + r + 4)) continue;
+    if (houses.some(o => x > o.x0 - r - 6 && x < o.x1 + r + 6 && z > o.z0 - r - 6 && z < o.z1 + r + 6)) continue;
+    const pm = new T.Mesh(new T.CircleGeometry(r, 22), pondMat);
+    pm.rotation.x = -Math.PI / 2; pm.position.set(x, hi + 0.04, z); pm.receiveShadow = true;
+    scene.add(pm);
+    ponds.push({ x, z, r });
+  }
 }
 
 // --- Minimapa (imagen de la isla) ---
@@ -798,11 +860,13 @@ mapImg.width = mapImg.height = 256;
     if (h < 0) c = [42, 140, 196];
     else if (h < 2.4) c = [228, 210, 150];
     else if (h > 32) c = [150, 145, 130];
-    else { const bm = biomeAt(wx, wz); c = [96 * bm.meadow + 62 * bm.forest + 172 * bm.dry, 172 * bm.meadow + 132 * bm.forest + 168 * bm.dry, 78 * bm.meadow + 56 * bm.forest + 92 * bm.dry]; if (h > 24) { const k2 = smooth(24, 32, h) * 0.6; c = c.map((v, i) => lerp(v, [138, 148, 122][i], k2)); } }
+    else { const bc = biomeColor(biomeAt(wx, wz, h), 0.4, _bcB.clone()); c = [bc.r * 255, bc.g * 255, bc.b * 255]; if (h > 24) { const k2 = smooth(24, 32, h) * 0.6; c = c.map((v, i) => lerp(v, [138, 148, 122][i], k2)); } }
     if (h < 0) { const d = clamp(-h / 9, 0, 1); c = [lerp(80, 30, d), lerp(170, 110, d), lerp(210, 170, d)]; }
     img.data[k] = c[0]; img.data[k + 1] = c[1]; img.data[k + 2] = c[2]; img.data[k + 3] = 255;
   }
   g.putImageData(img, 0, 0);
+  g.fillStyle = '#4f8fa8';
+  for (const pd of ponds) { g.beginPath(); g.arc((pd.x + HALF) / MAP * 256, (pd.z + HALF) / MAP * 256, Math.max(1, pd.r / MAP * 256), 0, TAU); g.fill(); }
   g.fillStyle = '#6b4a33';
   for (const h of houses) g.fillRect((h.x0 + HALF) / MAP * 256, (h.z0 + HALF) / MAP * 256, (h.x1 - h.x0) / MAP * 256, (h.z1 - h.z0) / MAP * 256);
 }
@@ -817,14 +881,18 @@ const WEAPONS = {
   revolver: { n: 'Revólver', dmg: 42, rpm: 140, mag: 6, spread: 1.0, range: 110, auto: false, ammo: 'L', pel: 1, reload: 2.2, zoom: 1.4, color: 0x8d9099, len: 0.42 },
   lmg: { n: 'Ametralladora', dmg: 19, rpm: 660, mag: 60, spread: 3.4, range: 150, auto: true, ammo: 'R', pel: 1, reload: 3.6, zoom: 1.5, color: 0x4a5038, len: 1.05 },
   dmr: { n: 'Rifle de tirador', vel: 300, dmg: 52, rpm: 150, mag: 10, spread: 0.35, range: 300, auto: false, ammo: 'F', pel: 1, reload: 2.5, zoom: 2.6, color: 0x6b5a3a, len: 1.05 },
-  crossbow: { n: 'Ballesta', vel: 80, dmg: 82, rpm: 50, mag: 1, spread: 0.2, range: 160, auto: false, ammo: 'B', pel: 1, reload: 1.6, zoom: 2.0, color: 0x7a4a22, len: 0.8 }
+  crossbow: { n: 'Ballesta', vel: 80, dmg: 82, rpm: 50, mag: 1, spread: 0.2, range: 160, auto: false, ammo: 'B', pel: 1, reload: 1.6, zoom: 2.0, color: 0x7a4a22, len: 0.8 },
+  carbine: { n: 'Carabina', dmg: 34, rpm: 300, mag: 20, spread: 1.0, range: 220, auto: false, ammo: 'R', pel: 1, reload: 2.0, zoom: 2.0, color: 0x55606b, len: 0.85 },
+  mp: { n: 'Ametralleta', dmg: 11, rpm: 980, mag: 35, spread: 3.8, range: 60, auto: true, ammo: 'L', pel: 1, reload: 1.6, zoom: 1.25, color: 0x6b6f2a, len: 0.5 },
+  autoshot: { n: 'Escopeta automática', dmg: 9, rpm: 200, mag: 10, spread: 7.5, range: 35, auto: true, ammo: 'S', pel: 7, reload: 3.0, zoom: 1.2, color: 0x3a3a40, len: 0.9 },
+  launcher: { n: 'Lanzagranadas', vel: 42, dmg: 20, rpm: 55, mag: 1, spread: 0.3, range: 150, auto: false, ammo: 'G', pel: 1, reload: 2.4, zoom: 1.6, color: 0x4f6b3a, len: 1.0, boom: true }
 };
-const WRANK = { pistol: 1, revolver: 2, smg: 3, shotgun: 3, crossbow: 3, rifle: 4, sniper: 4, dmr: 5, lmg: 5 };
+const WRANK = { pistol: 1, revolver: 2, smg: 3, shotgun: 3, crossbow: 3, mp: 3, rifle: 4, sniper: 4, carbine: 4, autoshot: 4, dmr: 5, lmg: 5, launcher: 0 };
 const WKEYS = Object.keys(WEAPONS);
 const FISTS = { n: 'Puños', dmg: 12, rpm: 150, mag: 0, spread: 0, range: 2.2, auto: false, ammo: null, pel: 1, reload: 0, zoom: 1.1, len: 0 };
-const AMMO = { L: { n: 'Balas ligeras', amt: 60 }, R: { n: 'Balas de rifle', amt: 60 }, S: { n: 'Cartuchos', amt: 16 }, F: { n: 'Balas de francotirador', amt: 10 }, B: { n: 'Flechas', amt: 10 } };
+const AMMO = { L: { n: 'Balas ligeras', amt: 60 }, R: { n: 'Balas de rifle', amt: 60 }, S: { n: 'Cartuchos', amt: 16 }, F: { n: 'Balas de francotirador', amt: 10 }, B: { n: 'Flechas', amt: 10 }, G: { n: 'Proyectiles explosivos', amt: 4 } };
 const VEST = [null, { n: 'Chaleco nivel 1', abs: 0.3 }, { n: 'Chaleco nivel 2', abs: 0.4 }, { n: 'Chaleco nivel 3', abs: 0.55 }];
-const LOOT_TABLE = [['w:pistol', 10], ['w:smg', 9], ['w:rifle', 8], ['w:shotgun', 7], ['w:sniper', 3], ['a:L', 12], ['a:R', 10], ['a:S', 6], ['a:F', 3], ['med', 14], ['v1', 8], ['v2', 5], ['v3', 2], ['w:revolver', 5], ['w:lmg', 3], ['w:dmr', 3], ['w:crossbow', 4], ['a:B', 4], ['gren', 10], ['wall', 9], ['coin', 12]];
+const LOOT_TABLE = [['w:pistol', 10], ['w:smg', 9], ['w:rifle', 8], ['w:shotgun', 7], ['w:sniper', 3], ['a:L', 12], ['a:R', 10], ['a:S', 6], ['a:F', 3], ['med', 14], ['v1', 8], ['v2', 5], ['v3', 2], ['w:revolver', 5], ['w:lmg', 3], ['w:dmr', 3], ['w:crossbow', 4], ['a:B', 4], ['gren', 10], ['wall', 9], ['coin', 12], ['w:carbine', 5], ['w:mp', 6], ['w:autoshot', 3], ['w:launcher', 2], ['a:G', 3]];
 const LOOT_SUM = LOOT_TABLE.reduce((s, e) => s + e[1], 0);
 function itemName(type) {
   if (type.startsWith('w:')) return WEAPONS[type.slice(2)].n;
@@ -1549,7 +1617,7 @@ function handlePresence(p) {
 // ===================== Estado del juego =====================
 const me = {
   name: 'Jugador', color: 0, x: 0, y: 0, z: 0, vy: 0, yaw: 0, pitch: 0, onGround: false, crouch: false, sprint: false, moving: false, swim: false,
-  hp: 100, armorLvl: 0, armor: 0, slots: [null, null], cur: 0, ammo: { L: 0, R: 0, S: 0, F: 0, B: 0 }, meds: 0,
+  hp: 100, armorLvl: 0, armor: 0, slots: [null, null], cur: 0, ammo: { L: 0, R: 0, S: 0, F: 0, B: 0, G: 0 }, meds: 0,
   healT: 0, reloadT: 0, nextShot: 0, st: 'menu', kills: 0, f: 0, fp: null, hits: [], hitSeq: 0, taken: [], kb: null, place: 0, dmgDone: 0,
   grens: 0, veh: -1, seat: 0, vs: new Map(), booms: [], boomSeq: 0,
   av: null
@@ -1625,7 +1693,7 @@ function collide(b, r, skipVeh) {
   for (const v of vehicles) {
     if (v === skipVeh) continue;
     const fx = -Math.sin(v.yaw), fz = -Math.cos(v.yaw);
-    const cs = v.type === 'jeep' ? [[1.0, 1.15], [-1.0, 1.15]] : [[0.4, 0.6], [-0.4, 0.6]];
+    const cs = v.T.cs;
     for (const [off, cr] of cs) {
       const cx = v.x + fx * off, cz = v.z + fz * off;
       if (Math.abs(b.y - v.y) > 2.2) continue;
@@ -1924,7 +1992,9 @@ function setLabel(av, text, color) {
 
 // ----- Bots -----
 const BOT_NAMES = ['Halcón', 'Coyote', 'Trueno', 'Cobra', 'Lince', 'Brasa', 'Nube', 'Jaguar', 'Niebla', 'Pirata', 'Volcán', 'Fénix', 'Cactus', 'Tiburón', 'Sombra', 'Rayo', 'Puma', 'Tornado', 'Coral', 'Bisonte', 'Ceniza', 'Glaciar', 'Ardilla', 'Cometa', 'Orca'];
-const DIFF = [{ spread: 7, react: 0.9, sight: 55 }, { spread: 4.2, react: 0.6, sight: 72 }, { spread: 2.4, react: 0.35, sight: 90 }];
+const DIFF = [{ spread: 7, react: 0.9, sight: 55 }, { spread: 4.2, react: 0.6, sight: 72 }, { spread: 2.4, react: 0.35, sight: 90 },
+  // Extremos: casi no fallan, reaccionan rápido, ven de lejos, se mueven mucho al disparar, se cubren antes y pegan algo más
+  { spread: 1.0, react: 0.16, sight: 125, strafe: 1.15, flip: 1.5, speed: 1.15, dmg: 1.12, wallHp: 88, wallCd: 6, healHp: 65 }];
 function botNames(seed) {
   const r = mulberry(seed ^ 0x777), a = BOT_NAMES.slice();
   for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
@@ -1945,9 +2015,9 @@ function spawnBots(n, diff, seed) {
     for (let k = 0; k < 40; k++) { a = r() * TAU; d = 30 + r() * 250; if (groundAt(Math.cos(a) * d, Math.sin(a) * d) > 4) break; }
     bots.push({
       i, name: names[i % names.length] + ' (bot)', x: Math.cos(a) * d, z: Math.sin(a) * d, y: 160 + r() * 40, vy: 0, yaw: r() * TAU, pitch: 0,
-      hp: 100, armorLvl: 0, armor: 0, st: 1, w: null, mag: 0, diff: DIFF[diff] || DIFF[1], target: null, seenT: 0, goal: null, think: r() * 0.3,
+      hp: 100, armorLvl: diff === 3 ? 1 : 0, armor: diff === 3 ? 100 : 0, st: 1, w: null, mag: 0, diff: DIFF[diff] || DIFF[1], target: null, seenT: 0, goal: null, think: r() * 0.3,
       nextShot: 0, strafe: r() < 0.5 ? -1 : 1, kills: 0, f: 0, fp: null, moving: false, healT: 0, meds: 1 + Math.floor(r() * 2), lastPos: null, stuckT: 0,
-      openAt: 30 + r() * 40, kb: null, down: false, bleed: 0, revT: 0, walls: 2, wallSeq: 0, wallCd: 0, hotT: 0
+      openAt: 30 + r() * 40, kb: null, down: false, bleed: 0, revT: 0, walls: diff === 3 ? 4 : 2, wallSeq: 0, wallCd: 0, hotT: 0
     });
   }
 }
@@ -1991,7 +2061,7 @@ function losClear(ax, ay, az, bx, by, bz) {
 function botPickup(b, it) {
   if (it.taken) return;
   const t = it.type;
-  if (t.startsWith('w:')) { const k = t.slice(2); if (!b.w || WRANK[k] > WRANK[b.w]) { b.w = k; b.mag = WEAPONS[k].mag; } else return; }
+  if (t.startsWith('w:')) { const k = t.slice(2); if (WEAPONS[k].boom) return; if (!b.w || WRANK[k] > WRANK[b.w]) { b.w = k; b.mag = WEAPONS[k].mag; } else return; }
   else if (t === 'gren' || t === 'coin') return;
   else if (t === 'wall') { if (b.walls >= WALL_MAX) return; b.walls = Math.min(WALL_MAX, b.walls + 2); }
   else if (t === 'med') b.meds++;
@@ -2037,7 +2107,7 @@ function updateBots(dt, zone) {
       }
       if (best && !b.w && bd > 10) best = null; // sin arma: primero buscar una
       // Si le disparan y va tocado, se cubre con un muro
-      if (best && b.w && b.walls > 0 && b.hp < 70 && el > (b.wallCd || 0) && bd < 50 && b.st === 0) { botWall(b, best); b.wallCd = el + 9 + Math.random() * 4; }
+      if (best && b.w && b.walls > 0 && b.hp < (b.diff.wallHp || 70) && el > (b.wallCd || 0) && bd < 50 && b.st === 0) { botWall(b, best); b.wallCd = el + (b.diff.wallCd || 9) + Math.random() * 4; }
       if (best) { if (b.target !== best.key) b.nextShot = el + b.diff.react; b.target = best.key; b.seenT = 2.5; b.tpos = best; }
       else if (b.seenT <= 0) { b.target = null; b.tpos = null; }
       // Objetivo de movimiento
@@ -2069,7 +2139,7 @@ function updateBots(dt, zone) {
       b.lastPos = { x: b.x, z: b.z };
     }
     // Curarse
-    if (!b.target && b.hp < 45 && b.meds > 0 && b.healT <= 0) b.healT = 3.5;
+    if (!b.target && b.hp < (b.diff.healHp || 45) && b.meds > 0 && b.healT <= 0) b.healT = 3.5;
     if (b.healT > 0) {
       b.healT -= dt; b.moving = false;
       if (b.healT <= 0) { b.hp = Math.min(100, b.hp + 70); b.meds--; }
@@ -2082,11 +2152,12 @@ function updateBots(dt, zone) {
       const t = b.tpos, dx = t.x - b.x, dz = t.z - b.z, d = Math.hypot(dx, dz) || 1;
       b.yaw = Math.atan2(-dx, -dz);
       b.pitch = Math.atan2(t.y - b.y, d);
-      const ideal = { shotgun: 9, smg: 9, sniper: 45, dmr: 40, crossbow: 28, revolver: 16 }[b.w] || 22;
+      const ideal = { shotgun: 9, autoshot: 8, smg: 9, mp: 10, sniper: 45, dmr: 40, carbine: 34, crossbow: 28, revolver: 16 }[b.w] || 22;
       const fwd = d > ideal + 4 ? 1 : d < ideal - 6 ? -1 : 0;
-      if (Math.random() < dt * 0.6) b.strafe = -b.strafe;
-      mx = dx / d * fwd + (-dz / d) * b.strafe * 0.8; mz = dz / d * fwd + (dx / d) * b.strafe * 0.8;
-      speed = 4.2;
+      if (Math.random() < dt * (b.diff.flip || 0.6)) b.strafe = -b.strafe;
+      const sk = b.diff.strafe || 0.8;
+      mx = dx / d * fwd + (-dz / d) * b.strafe * sk; mz = dz / d * fwd + (dx / d) * b.strafe * sk;
+      speed = 4.2 * (b.diff.speed || 1);
     } else if (b.target && b.tpos && !b.w) {
       const t = b.tpos, dx = b.x - t.x, dz = b.z - t.z, d = Math.hypot(dx, dz) || 1;
       if (d < 2) { b.yaw = Math.atan2(dx, dz); if (el >= b.nextShot) { b.nextShot = el + 0.6; dealDamage('b' + b.i, t.key, 10); } }
@@ -2128,7 +2199,7 @@ function updateBots(dt, zone) {
           const d = spreadDir(aim, w.spread + b.diff.spread * (dist > 40 ? 1.2 : 1));
           const res = castShot(o, d, w.range * 1.2, 'b' + b.i);
           end = res.point;
-          if (res.hit) dealDamage('b' + b.i, res.hit.key, w.dmg * (res.head ? 1.6 : 1) * (res.dist > w.range ? 0.6 : 1));
+          if (res.hit) dealDamage('b' + b.i, res.hit.key, w.dmg * (b.diff.dmg || 1) * (res.head ? 1.6 : 1) * (res.dist > w.range ? 0.6 : 1));
           else if (res.wall) damageWall(res.wall, w.dmg, 'b' + b.i);
         }
         b.f++; b.fp = end;
@@ -2224,6 +2295,8 @@ const SHOP_ITEMS = [
   { g: 'Armas', t: 'w:pistol', n: 'Pistola', p: 30 }, { g: 'Armas', t: 'w:smg', n: 'Subfusil', p: 80 },
   { g: 'Armas', t: 'w:shotgun', n: 'Escopeta', p: 80 }, { g: 'Armas', t: 'w:rifle', n: 'Rifle', p: 120 },
   { g: 'Armas', t: 'w:dmr', n: 'Rifle de tirador', p: 150 }, { g: 'Armas', t: 'w:sniper', n: 'Francotirador', p: 170 },
+  { g: 'Armas', t: 'w:mp', n: 'Ametralleta', p: 70 }, { g: 'Armas', t: 'w:carbine', n: 'Carabina', p: 130 },
+  { g: 'Armas', t: 'w:autoshot', n: 'Escopeta automática', p: 140 }, { g: 'Armas', t: 'w:launcher', n: 'Lanzagranadas', p: 200 },
   { g: 'Objetos', t: 'ammo', n: 'Munición para tus armas', p: 15 }, { g: 'Objetos', t: 'med', n: 'Botiquín', p: 20 },
   { g: 'Objetos', t: 'gren', n: '2 granadas', p: 25 }, { g: 'Objetos', t: 'wall', n: '2 muros de hielo', p: 25 },
   { g: 'Objetos', t: 'v2', n: 'Chaleco nivel 2', p: 60 }, { g: 'Objetos', t: 'v3', n: 'Chaleco nivel 3', p: 110 }
@@ -2324,17 +2397,56 @@ const wallGeo = (() => {
   g.computeVertexNormals();
   return g;
 })();
-const wallEdgeMat = new T.MeshBasicMaterial({ color: 0xeefaff, transparent: true, opacity: 0.35, wireframe: true });
+// Textura de hielo dibujada a mano: escarcha, vetas y burbujas; y tres niveles de grietas según el daño
+const iceTex = (() => {
+  const base = document.createElement('canvas'); base.width = base.height = 128;
+  const g = base.getContext('2d'), rr = mulberry(91);
+  const gr = g.createLinearGradient(0, 0, 0, 128); gr.addColorStop(0, '#f4fdff'); gr.addColorStop(0.55, '#cdeefa'); gr.addColorStop(1, '#9fd6ee');
+  g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
+  for (let i = 0; i < 26; i++) { g.strokeStyle = 'rgba(255,255,255,' + (0.15 + rr() * 0.3) + ')'; g.lineWidth = 1 + rr() * 3; const x = rr() * 128; g.beginPath(); g.moveTo(x, 0); g.bezierCurveTo(x + rr() * 20 - 10, 40, x + rr() * 20 - 10, 90, x + rr() * 16 - 8, 128); g.stroke(); }
+  for (let i = 0; i < 40; i++) { g.fillStyle = 'rgba(255,255,255,' + (0.3 + rr() * 0.5) + ')'; g.beginPath(); g.arc(rr() * 128, rr() * 128, 0.6 + rr() * 1.8, 0, TAU); g.fill(); }
+  for (let i = 0; i < 400; i++) { g.fillStyle = 'rgba(' + (rr() < 0.5 ? '255,255,255' : '120,180,210') + ',' + rr() * 0.18 + ')'; g.fillRect(rr() * 128, rr() * 128, 2, 2); }
+  g.fillStyle = 'rgba(255,255,255,0.55)'; g.fillRect(0, 0, 128, 5);
+  const out = [];
+  const crack = (c2, n) => {
+    for (let i = 0; i < n; i++) {
+      let x = 20 + rr() * 88, y = 20 + rr() * 88;
+      for (let b = 0; b < 3; b++) {
+        let cx = x, cy = y, a = rr() * TAU;
+        c2.beginPath(); c2.moveTo(cx, cy);
+        for (let k = 0; k < 6; k++) { a += rr() - 0.5; cx += Math.cos(a) * (6 + rr() * 8); cy += Math.sin(a) * (6 + rr() * 8); c2.lineTo(cx, cy); }
+        c2.strokeStyle = 'rgba(40,90,120,0.75)'; c2.lineWidth = 1.6; c2.stroke();
+        c2.strokeStyle = 'rgba(255,255,255,0.9)'; c2.lineWidth = 0.7; c2.stroke();
+      }
+    }
+  };
+  for (let st = 0; st < 4; st++) {
+    const cv = document.createElement('canvas'); cv.width = cv.height = 128;
+    const c2 = cv.getContext('2d'); c2.drawImage(base, 0, 0);
+    if (st) crack(c2, st * 2);
+    const tx = new T.CanvasTexture(cv); tx.wrapS = tx.wrapT = T.RepeatWrapping;
+    out.push(tx);
+  }
+  return out;
+})();
+const shardGeo = new T.TetrahedronGeometry(0.22, 0), shardMat = new T.MeshLambertMaterial({ color: 0xd8f4ff, emissive: 0x2a5a70, transparent: true, opacity: 0.85 });
+const wallShards = [];
+const snowBaseGeo = new T.BoxGeometry(WALL_W * 1.02, 0.35, WALL_T * 2.2, 8, 1, 1);
+{ const pa = snowBaseGeo.attributes.position; for (let i = 0; i < pa.count; i++) { const x = pa.getX(i); pa.setZ(i, pa.getZ(i) + x * x * WALL_BEND); pa.setY(i, pa.getY(i) + 0.3); } snowBaseGeo.computeVertexNormals(); }
+const snowBaseMat = new T.MeshLambertMaterial({ color: 0xf2fbff });
+function wallBaseY(x, z, yaw) {
+  let gy = surfaceAt(x, z);
+  for (const f of [-0.5, 0.5]) gy = Math.min(gy, groundAt(x + Math.cos(yaw) * WALL_W * f, z - Math.sin(yaw) * WALL_W * f));
+  return gy - 0.3;
+}
 function wallKey(owner, seq) { return owner + '#' + seq; }
 function addWall(owner, seq, x, z, yaw, hp) {
   const key = wallKey(owner, seq);
   if (walls.has(key)) return walls.get(key);
-  let gy = surfaceAt(x, z);
-  for (const f of [-0.5, 0.5]) gy = Math.min(gy, groundAt(x + Math.cos(yaw) * WALL_W * f, z - Math.sin(yaw) * WALL_W * f));
-  const y = gy - 0.3;
-  const m = new T.Mesh(wallGeo, new T.MeshLambertMaterial({ color: 0xbfeaff, emissive: 0x3a7a99, transparent: true, opacity: 0.82 }));
-  m.position.set(x, y, z); m.rotation.y = yaw; m.scale.y = 0.05; m.castShadow = true;
-  m.add(new T.Mesh(wallGeo, wallEdgeMat));
+  const y = wallBaseY(x, z, yaw);
+  const m = new T.Mesh(wallGeo, new T.MeshLambertMaterial({ map: iceTex[0], color: 0xcdeeff, emissive: 0x1a4a62, transparent: true, opacity: 0.9 }));
+  m.position.set(x, y, z); m.rotation.y = yaw; m.scale.y = 0.05; m.castShadow = true; m.receiveShadow = true;
+  const sb = new T.Mesh(snowBaseGeo, snowBaseMat); sb.receiveShadow = true; m.add(sb);
   scene.add(m);
   const w = { key, owner, seq, x, z, y, yaw, hp: hp == null || !isFinite(hp) ? WALL_HP : hp, t: 0, mesh: m };
   m.userData.wall = w;
@@ -2349,6 +2461,13 @@ function removeWall(w, fx) {
   const i = wallMeshList.indexOf(w.mesh); if (i >= 0) wallMeshList.splice(i, 1);
   scene.remove(w.mesh); w.mesh.material.dispose();
   if (fx) {
+    // Se rompe en trozos de hielo que caen
+    for (let k = 0; k < 18; k++) {
+      const u = (Math.random() - 0.5) * WALL_W, hgt = 0.3 + Math.random() * WALL_H;
+      const sm = new T.Mesh(shardGeo, shardMat); sm.scale.setScalar(0.6 + Math.random() * 1.2);
+      sm.position.set(w.x + Math.cos(w.yaw) * u, w.y + hgt, w.z - Math.sin(w.yaw) * u); scene.add(sm);
+      wallShards.push({ m: sm, vx: (Math.random() - 0.5) * 5, vy: 1 + Math.random() * 4, vz: (Math.random() - 0.5) * 5, rx: Math.random() * 8, t: 0 });
+    }
     for (let k = -1; k <= 1; k++) burst(new T.Vector3(w.x + Math.cos(w.yaw) * k * 1.4, w.y + 1.3, w.z - Math.sin(w.yaw) * k * 1.4), 0xd8f4ff, 8);
     if (Math.hypot(w.x - camera.position.x, w.z - camera.position.z) < 60) sfx('fist');
   }
@@ -2406,12 +2525,70 @@ function updateWalls(dt) {
   for (const w of [...walls.values()]) {
     w.t += dt;
     w.mesh.scale.y = Math.min(1, 0.05 + w.t / 0.25);
-    w.mesh.material.opacity = 0.4 + 0.45 * clamp(w.hp / WALL_HP, 0, 1);
+    const hk = clamp(w.hp / WALL_HP, 0, 1), stg = hk > 0.75 ? 0 : hk > 0.5 ? 1 : hk > 0.25 ? 2 : 3;
+    if (w.mesh.material.map !== iceTex[stg]) { w.mesh.material.map = iceTex[stg]; w.mesh.material.needsUpdate = true; }
+    w.mesh.material.opacity = 0.62 + 0.3 * hk;
+    // Se derrite al final de su vida
+    if (w.t > WALL_LIFE - 3) w.mesh.material.opacity *= clamp((WALL_LIFE - w.t) / 3, 0.2, 1);
     if (wallMine(w) && w.t > WALL_LIFE) removeWall(w, true);
   }
+  for (let i = wallShards.length - 1; i >= 0; i--) {
+    const sh = wallShards[i]; sh.t += dt;
+    sh.vy -= 18 * dt; sh.m.position.x += sh.vx * dt; sh.m.position.y += sh.vy * dt; sh.m.position.z += sh.vz * dt;
+    const g = groundAt(sh.m.position.x, sh.m.position.z);
+    if (sh.m.position.y < g + 0.1) { sh.m.position.y = g + 0.1; sh.vy *= -0.25; sh.vx *= 0.6; sh.vz *= 0.6; }
+    sh.m.rotation.x += sh.rx * dt; sh.m.rotation.z += sh.rx * 0.7 * dt;
+    if (sh.t > 1.2) sh.m.scale.multiplyScalar(1 - dt * 3);
+    if (sh.t > 1.8) { scene.remove(sh.m); wallShards.splice(i, 1); }
+  }
+  updateWallGhost();
+}
+// Poner un muro: mantén la tecla para ver dónde irá (verde = se puede) y suéltala para ponerlo.
+// La distancia la marca la mira: apunta al suelo cerca para ponerlo pegado, o más lejos (hasta 6 m).
+let wallGhost = null;
+const _wd = new T.Vector3();
+function wallTarget() {
+  camera.getWorldDirection(_wd);
+  const fx = -Math.sin(me.yaw), fz = -Math.cos(me.yaw);
+  const d = castObstacles(camera.position.clone(), _wd.clone(), 14);
+  let dist = 2.6;
+  if (d < 14) { const hx = camera.position.x + _wd.x * d, hz = camera.position.z + _wd.z * d; dist = clamp((hx - me.x) * fx + (hz - me.z) * fz, 1.8, 6); }
+  const x = me.x + fx * dist, z = me.z + fz * dist;
+  const ok = groundAt(x, z) > -0.8 && Math.abs(groundAt(x, z) - me.y) < 4;
+  return { x, z, yaw: me.yaw, ok };
+}
+function canWall() { return match && me.st === 'play' && !me.drop && !me.down && me.veh < 0; }
+function startWallAim() {
+  if (!canWall()) return;
+  if (me.walls <= 0) { centerMsg('No te quedan muros (búscalos en el suelo o en la tienda)', 1.4); return; }
+  me.wallAim = true;
+}
+function finishWallAim() {
+  if (!me.wallAim) return;
+  me.wallAim = false;
+  if (wallGhost) wallGhost.visible = false;
+  if (!canWall() || me.walls <= 0 || match.el < (me.wallCd || 0)) return;
+  const t = wallTarget();
+  if (!t.ok) { centerMsg('Aquí no se puede poner un muro', 1.2); return; }
+  me.walls--; me.wallCd = match.el + 0.4;
+  addWall(myKey(), ++me.wallSeq, t.x, t.z, t.yaw, WALL_HP);
+  const mine = [...walls.values()].filter(w => w.owner === myKey());
+  if (mine.length > WALL_MAX) removeWall(mine[0], true);
+}
+function updateWallGhost() {
+  if (me.wallAim && (!keys.has(KB.wall) || !canWall())) { me.wallAim = false; }
+  if (!me.wallAim) { if (wallGhost) wallGhost.visible = false; return; }
+  if (!wallGhost) {
+    wallGhost = new T.Mesh(wallGeo, new T.MeshBasicMaterial({ color: 0x7dffb0, transparent: true, opacity: 0.32, depthWrite: false }));
+    scene.add(wallGhost);
+  }
+  const t = wallTarget();
+  wallGhost.visible = true;
+  wallGhost.position.set(t.x, wallBaseY(t.x, t.z, t.yaw), t.z); wallGhost.rotation.y = t.yaw;
+  wallGhost.material.color.setHex(t.ok ? 0x7dffb0 : 0xff6b6b);
 }
 function deployWall() {
-  if (!match || me.st !== 'play' || me.drop || me.down || me.veh >= 0) return;
+  if (!canWall()) return;
   if (me.walls <= 0) { centerMsg('No te quedan muros (búscalos en el suelo)', 1.2); return; }
   if (match.el < (me.wallCd || 0)) return;
   const fx = -Math.sin(me.yaw), fz = -Math.cos(me.yaw), x = me.x + fx * 2.3, z = me.z + fz * 2.3;
@@ -2483,8 +2660,11 @@ function tickAbilities(dt) {
 
 // ===================== Vehículos =====================
 const VEH_TYPES = {
-  jeep: { n: 'Todoterreno', max: 24, acc: 10, turn: 1.5, r: 1.5, seats: [[0.42, -0.25, 0.2], [-0.42, -0.25, 0.2], [0.45, -1.25, 0.2], [-0.45, -1.25, 0.2]], camDist: 8.5 },
-  moto: { n: 'Moto', max: 30, acc: 14, turn: 2.2, r: 0.8, seats: [[0, -0.15, 0.1], [0, -0.62, 0.16]], camDist: 6.5 }
+  jeep: { n: 'Todoterreno', max: 24, acc: 10, turn: 1.5, r: 1.5, seats: [[0.42, -0.25, 0.2], [-0.42, -0.25, 0.2], [0.45, -1.25, 0.2], [-0.45, -1.25, 0.2]], camDist: 8.5, L: 1.3, W: 0.95, cs: [[1.0, 1.15], [-1.0, 1.15]], wr: 0.45, ww: 0.32 },
+  moto: { n: 'Moto', max: 30, acc: 14, turn: 2.2, r: 0.8, seats: [[0, -0.15, 0.1], [0, -0.62, 0.16]], camDist: 6.5, L: 0.75, W: 0, cs: [[0.4, 0.6], [-0.4, 0.6]], wr: 0.36, ww: 0.16, bike: true },
+  buggy: { n: 'Buggy', max: 29, acc: 13, turn: 1.85, r: 1.3, seats: [[0.38, -0.15, 0.12], [-0.38, -0.15, 0.12]], camDist: 7.5, L: 1.15, W: 0.85, cs: [[0.8, 1.0], [-0.8, 1.0]], wr: 0.48, ww: 0.36 },
+  quad: { n: 'Quad', max: 25, acc: 12, turn: 2.0, r: 0.95, seats: [[0, -0.05, 0.28], [0, -0.55, 0.34]], camDist: 6.5, L: 0.7, W: 0.5, cs: [[0.45, 0.7], [-0.45, 0.7]], wr: 0.34, ww: 0.26 },
+  truck: { n: 'Camión', max: 19, acc: 6.5, turn: 1.1, r: 2.2, seats: [[0.45, 1.25, 0.62], [-0.45, 1.25, 0.62], [0.55, -0.6, 0.58], [-0.55, -0.6, 0.58], [0.55, -1.7, 0.58], [-0.55, -1.7, 0.58]], camDist: 11, L: 2.0, W: 1.05, cs: [[1.6, 1.2], [0, 1.2], [-1.6, 1.2]], wr: 0.55, ww: 0.4 }
 };
 const vehicles = [], vehGroups = [];
 const ramCd = {};
@@ -2494,8 +2674,8 @@ function makeVehMesh(type, color) {
   const paint = new T.MeshLambertMaterial({ color });
   const box = (w, h, d, mat, x, y, z) => { const m = new T.Mesh(new T.BoxGeometry(w, h, d), mat); m.position.set(x, y, z); m.castShadow = true; body.add(m); return m; };
   const wheels = [];
-  const wr = type === 'moto' ? 0.36 : 0.45;
-  const wheelGeo = new T.CylinderGeometry(wr, wr, type === 'moto' ? 0.16 : 0.32, 12); wheelGeo.rotateZ(Math.PI / 2);
+  const VT = VEH_TYPES[type], wr = VT.wr;
+  const wheelGeo = new T.CylinderGeometry(wr, wr, VT.ww, 12); wheelGeo.rotateZ(Math.PI / 2);
   const wheelAt = (x, y, z) => { const w = new T.Mesh(wheelGeo, vehMats.dark); w.position.set(x, y, z); w.castShadow = true; body.add(w); wheels.push(w); };
   if (type === 'jeep') {
     box(1.9, 0.5, 3.6, paint, 0, 0.8, 0);
@@ -2512,6 +2692,36 @@ function makeVehMesh(type, color) {
     box(0.6, 0.6, 0.25, vehMats.dark, 0, 1.15, -1.95);
     box(1.7, 0.14, 0.75, vehMats.dark, 0, 1.12, -1.25);
     for (const x of [-0.98, 0.98]) for (const z of [-1.2, 1.2]) wheelAt(x, 0.45, z);
+  } else if (type === 'buggy') {
+    box(1.5, 0.25, 2.7, paint, 0, 0.62, 0);
+    box(1.3, 0.3, 0.8, paint, 0, 0.85, 1.05);
+    box(1.4, 0.35, 0.5, vehMats.dark, 0, 0.85, -1.05);
+    for (const x of [-0.38, 0.38]) { box(0.5, 0.1, 0.55, vehMats.dark, x, 0.8, -0.15); box(0.5, 0.55, 0.1, vehMats.dark, x, 1.1, -0.42); }
+    for (const x of [-0.7, 0.7]) { box(0.07, 1.0, 0.07, vehMats.metal, x, 1.25, 0.35); box(0.07, 1.0, 0.07, vehMats.metal, x, 1.25, -0.55); box(0.07, 0.07, 0.95, vehMats.metal, x, 1.75, -0.1); }
+    box(1.45, 0.07, 0.07, vehMats.metal, 0, 1.75, 0.35); box(1.45, 0.07, 0.07, vehMats.metal, 0, 1.75, -0.55);
+    box(0.4, 0.06, 0.06, vehMats.dark, 0.38, 1.15, 0.2);
+    for (const x of [-0.4, 0.4]) box(0.22, 0.14, 0.04, vehMats.light, x, 0.9, 1.46);
+    for (const x of [-0.92, 0.92]) for (const z of [-1.05, 1.05]) wheelAt(x, wr, z);
+  } else if (type === 'quad') {
+    box(0.9, 0.3, 1.5, paint, 0, 0.62, 0);
+    box(1.0, 0.12, 0.55, paint, 0, 0.82, 0.55); box(1.0, 0.12, 0.5, paint, 0, 0.82, -0.6);
+    box(0.4, 0.16, 0.75, vehMats.dark, 0, 0.88, -0.2);
+    box(0.06, 0.45, 0.06, vehMats.metal, 0, 0.95, 0.45);
+    box(0.8, 0.06, 0.06, vehMats.metal, 0, 1.18, 0.42);
+    box(0.3, 0.12, 0.04, vehMats.light, 0, 0.8, 0.83);
+    for (const x of [-0.55, 0.55]) for (const z of [-0.6, 0.6]) wheelAt(x, wr, z);
+  } else if (type === 'truck') {
+    box(2.1, 0.35, 5.0, vehMats.dark, 0, 0.85, 0);
+    box(2.1, 1.25, 1.5, paint, 0, 1.65, 1.6);
+    box(1.9, 0.55, 0.08, vehMats.glass, 0, 1.95, 2.36);
+    for (const x of [-1.06, 1.06]) box(0.06, 0.5, 0.9, vehMats.glass, x, 1.95, 1.6);
+    box(2.1, 0.5, 0.6, paint, 0, 1.25, 2.55);
+    for (const x of [-0.75, 0.75]) box(0.3, 0.18, 0.04, vehMats.light, x, 1.3, 2.86);
+    box(2.1, 0.1, 3.3, paint, 0, 1.07, -0.85);
+    for (const x of [-1.02, 1.02]) box(0.08, 0.55, 3.3, paint, x, 1.38, -0.85);
+    box(2.1, 0.55, 0.08, paint, 0, 1.38, -2.5);
+    for (const x of [-0.55, 0.55]) box(0.35, 0.25, 2.6, vehMats.dark, x, 1.25, -1.0);
+    for (const x of [-1.0, 1.0]) for (const z of [1.6, -0.5, -1.8]) wheelAt(x, wr, z);
   } else {
     box(0.32, 0.32, 1.3, paint, 0, 0.78, 0.05);
     box(0.36, 0.14, 0.95, vehMats.dark, 0, 1.0, -0.4);
@@ -2544,7 +2754,7 @@ function spawnVehicles(seed) {
   const r = mulberry(seed ^ 0x7e41);
   const cols = [0xc0392b, 0x2e86c1, 0xf1c40f, 0x27ae60, 0xe67e22, 0x8e44ad, 0xecf0f1];
   let tries = 0;
-  while (vehicles.length < 16 && tries++ < 4000) {
+  while (vehicles.length < 24 && tries++ < 5000) {
     let x, z;
     if (r() < 0.6 && houses.length) { const h = houses[Math.floor(r() * houses.length)], a = r() * TAU; x = h.cx + Math.cos(a) * 11; z = h.cz + Math.sin(a) * 11; }
     else { const a = r() * TAU, d = Math.sqrt(r()) * ISL * 0.85; x = Math.cos(a) * d; z = Math.sin(a) * d; }
@@ -2552,21 +2762,22 @@ function spawnVehicles(seed) {
     if (g0 < 3 || insideHouse(x, z) || !circleFree(x, z, 2.6)) continue;
     if (Math.abs(groundAt(x + 2, z) - g0) > 0.9 || Math.abs(groundAt(x, z + 2) - g0) > 0.9) continue;
     if (houses.some(o => x > o.x0 - 2.5 && x < o.x1 + 2.5 && z > o.z0 - 2.5 && z < o.z1 + 2.5)) continue;
-    if (vehicles.some(v => Math.hypot(v.x - x, v.z - z) < 25)) continue;
-    const type = r() < 0.55 ? 'jeep' : 'moto', yaw = r() * TAU;
+    if (vehicles.some(v => Math.hypot(v.x - x, v.z - z) < 22)) continue;
+    const rt = r(), type = rt < 0.3 ? 'jeep' : rt < 0.5 ? 'moto' : rt < 0.7 ? 'buggy' : rt < 0.88 ? 'quad' : 'truck', yaw = r() * TAU;
+    if (type === 'truck' && !circleFree(x, z, 3.2)) continue;
     const v = { id: vehicles.length, type, T: VEH_TYPES[type], x, z, y: g0, yaw, speed: 0, steer: 0, el: -1, driver: null, tx: x, tz: z, tyaw: yaw, pitch: 0, roll: 0, wheelRot: 0, vx: 0, vz: 0, vy: 0, vyG: 0, air: false, yr: 0, susp: 0, suspV: 0, dp: 0, dr: 0, coastBy: null, ty: null, occ: [], mesh: makeVehMesh(type, cols[Math.floor(r() * cols.length)]), engT: 0 };
     vehicles.push(v); vehGroups.push(v.mesh.g);
     groundPose(v, 1);
   }
 }
 function vehGround(v) {
-  const fx = -Math.sin(v.yaw), fz = -Math.cos(v.yaw), L = v.type === 'jeep' ? 1.3 : 0.75;
+  const fx = -Math.sin(v.yaw), fz = -Math.cos(v.yaw), L = v.T.L;
   return (Math.max(-0.6, groundAt(v.x + fx * L, v.z + fz * L)) + Math.max(-0.6, groundAt(v.x - fx * L, v.z - fz * L))) / 2;
 }
 // follow === false: la altura la lleva la física (saltos); si no, el vehículo se pega al suelo.
 function groundPose(v, dt, follow) {
   const fx = -Math.sin(v.yaw), fz = -Math.cos(v.yaw), rx = Math.cos(v.yaw), rz = -Math.sin(v.yaw);
-  const L = v.type === 'jeep' ? 1.3 : 0.75, W = v.type === 'jeep' ? 0.95 : 0;
+  const L = v.T.L, W = v.T.W;
   const hf = Math.max(-0.6, groundAt(v.x + fx * L, v.z + fz * L)), hb = Math.max(-0.6, groundAt(v.x - fx * L, v.z - fz * L));
   const gy = (hf + hb) / 2;
   v.gy = gy;
@@ -2673,7 +2884,7 @@ function exitVehicleFrom(v) {
 }
 // Física del vehículo: inercia, agarre lateral (derrapes), pendientes, saltos, suspensión y rebotes.
 function simVehicle(v, dt, f, s, hand) {
-  const VT = v.T, moto = v.type === 'moto';
+  const VT = v.T, moto = !!v.T.bike;
   const fx = -Math.sin(v.yaw), fz = -Math.cos(v.yaw), rx = Math.cos(v.yaw), rz = -Math.sin(v.yaw);
   let vF = v.vx * fx + v.vz * fz, vR = v.vx * rx + v.vz * rz;
   const vF0 = vF;
@@ -2878,7 +3089,7 @@ function awardMatch(won) {
   match.awarded = true;
   const place = won ? 1 : (me.place || 99), ms = me.ms;
   ms.kills = me.kills; ms.dmg = Math.round(me.dmgDone); ms.wins = won ? 1 : 0; ms.top5 = place <= 5 ? 1 : 0; ms.minutes = ms.alive / 60;
-  const mult = match.solo ? [0.8, 1, 1.3][match.diff] || 1 : 1.2;
+  const mult = match.solo ? [0.8, 1, 1.3, 1.7][match.diff] || 1 : 1.2;
   let xp = Math.round((50 + (me.revives || 0) * 75 + me.kills * 100 + me.dmgDone / 10 + (won ? 500 : place <= 3 ? 200 : place <= 10 ? 80 : 0)) * mult);
   const lines = [];
   if (me.revives) lines.push('Reanimaste a ' + me.revives + (me.revives === 1 ? ' compañero' : ' compañeros') + ' (+' + me.revives * 75 + ' XP)');
@@ -3037,8 +3248,7 @@ function updateGrass(force) {
       const s2 = 0.7 + h1 * 0.7;
       p.set(x, y - 0.05, z); q.setFromAxisAngle(up, h2 * TAU); sc.set(s2, s2 * (0.8 + h2 * 0.5), s2);
       m.compose(p, q, sc); grass.setMatrixAt(n, m);
-      const gd = biomeAt(x, z).dry;
-      c.setHSL(lerp(0.24 + h2 * 0.06, 0.15 + h2 * 0.03, gd), lerp(0.42, 0.36, gd), 0.42 + h1 * 0.12 + gd * 0.04); grass.setColorAt(n, c);
+      biomeColor(biomeAt(x, z, y), h2, c).offsetHSL(h2 * 0.03 - 0.015, 0.02, 0.05 + h1 * 0.08); grass.setColorAt(n, c);
       n++;
     }
   }
@@ -3096,12 +3306,12 @@ function startMatch(opts) {
   const sp = teamSpawn(myKey(), opts.mid);
   Object.assign(me, {
     waitTeam: false, x: sp.x, z: sp.z, y: 210, vy: 0, yaw: sp.yaw, pitch: -0.75, hp: 100, armorLvl: 0, armor: 0,
-    slots: [null, null], cur: 0, ammo: { L: 0, R: 0, S: 0, F: 0, B: 0 }, meds: 0, healT: 0, grens: 0, veh: -1, seat: 0, vs: new Map(), booms: [], boomSeq: 0, reloadT: 0, nextShot: 0, st: 'play', drop: 1, kills: 0, f: 0, fp: null,
+    slots: [null, null], cur: 0, ammo: { L: 0, R: 0, S: 0, F: 0, B: 0, G: 0 }, meds: 0, healT: 0, grens: 0, veh: -1, seat: 0, vs: new Map(), booms: [], boomSeq: 0, reloadT: 0, nextShot: 0, st: 'play', drop: 1, kills: 0, f: 0, fp: null,
     hits: [], hitSeq: 0, taken: [], kb: null, place: 0, dmgDone: 0, crouch: false,
     down: false, bleed: 0, kbDown: null, revs: [], revSeq: 0, revT: 0, revives: 0,
     coins: 0, coinKills: 0, rbEv: [], rbSeq: 0,
     stam: 100, tired: false, vx: 0, vz: 0, landT: 0, bobT: 0,
-    walls: 2, wallSeq: 0, wallCd: 0, abCd: 0, abEv: [], abSeq: 0, dashT: 0, dashX: 0, dashZ: 0, radarT: 0, shieldT: 0, shieldHp: 0, hotT: 0
+    walls: 3, wallAim: false, wallSeq: 0, wallCd: 0, abCd: 0, abEv: [], abSeq: 0, dashT: 0, dashX: 0, dashZ: 0, radarT: 0, shieldT: 0, shieldHp: 0, hotT: 0
   });
   const lk = JSON.stringify(lookFor(prof.outfit, net.peer));
   if (me.av && me.avLook !== lk) { removeAvatar(me.av); me.av = null; }
@@ -3206,7 +3416,7 @@ addEventListener('keydown', e => {
   if (e.code === 'Digit2') switchSlot(1);
   if (code === KB.heal) startHeal();
   if (code === KB.gren) throwGrenade();
-  if (code === KB.wall) deployWall();
+  if (code === KB.wall) startWallAim();
   if (code === KB.ability) useAbility();
   if (code === KB.veh) { if (me.veh >= 0) exitVehicle(); else enterVehicle(); }
   if (code === KB.seat && me.veh >= 0) switchSeat();
@@ -3214,7 +3424,7 @@ addEventListener('keydown', e => {
   if (code === KB.map) $('bigmap').hidden = !$('bigmap').hidden;
   if (code === KB.jump && me.drop === 1) me.drop = 2;
 });
-addEventListener('keyup', e => { const code = normCode(e.code); keys.delete(code); if (code === KB.fire) mouseL = false; if (code === KB.aim && S.aimMode === 'hold') { mouseR = false; zAim = false; } });
+addEventListener('keyup', e => { const code = normCode(e.code); keys.delete(code); if (code === KB.wall) finishWallAim(); if (code === KB.fire) mouseL = false; if (code === KB.aim && S.aimMode === 'hold') { mouseR = false; zAim = false; } });
 addEventListener('blur', () => { keys.clear(); mouseL = mouseR = false; });
 
 function curWeapon() { const s = me.slots[me.cur]; return s ? WEAPONS[s.k] : FISTS; }
@@ -3291,8 +3501,8 @@ function tryFire(click) {
     if (w.vel) {
       // Bala real: viaja y cae con la gravedad
       const key = (me.slots[me.cur] || {}).k;
-      const pm = new T.Mesh(key === 'crossbow' ? arrowGeo : streakGeo, key === 'crossbow' ? arrowMat : streakMat);
-      if (key !== 'crossbow') pm.scale.set(1, 1, 3);
+      const pm = w.boom ? new T.Mesh(shellGeo, shellMat) : new T.Mesh(key === 'crossbow' ? arrowGeo : streakGeo, key === 'crossbow' ? arrowMat : streakMat);
+      if (key !== 'crossbow' && !w.boom) pm.scale.set(1, 1, 3);
       pm.position.copy(muzzle); scene.add(pm);
       projs.push({ p: muzzle.clone(), v: dir.clone().multiplyScalar(w.vel), w, t: 0, owner: myKey(), m: pm });
       flash(muzzle.clone().addScaledVector(dir, 0.15));
@@ -3327,6 +3537,7 @@ function hitFeedback(pt, dmg, head) {
 const projs = [];
 const arrowGeo = new T.BoxGeometry(0.03, 0.03, 0.75), arrowMat = new T.MeshLambertMaterial({ color: 0x6b4a2a });
 const _z = new T.Vector3(0, 0, 1);
+const shellGeo = new T.SphereGeometry(0.1, 8, 6), shellMat = new T.MeshLambertMaterial({ color: 0x3b4a2a, emissive: 0x332200 });
 function updateProjectiles(dt) {
   for (let i = projs.length - 1; i >= 0; i--) {
     const b = projs[i];
@@ -3339,12 +3550,13 @@ function updateProjectiles(dt) {
       const dmg = b.w.dmg * (res.head ? 2.2 : 1);
       dealDamage(b.owner, res.hit.key, dmg);
       if (b.owner === myKey()) { me.dmgDone += dmg; if (res.head) me.ms.heads++; hitFeedback(res.point, dmg, res.head); }
-      burst(res.point, 0xd83030, 6); done = true;
-    } else if (res.dist < len - 1e-3) { if (res.wall) damageWall(res.wall, b.w.dmg, b.owner); puff(res.point); done = true; }
+      burst(res.point, 0xd83030, 6); done = true; b.end = res.point;
+    } else if (res.dist < len - 1e-3) { if (res.wall) damageWall(res.wall, b.w.dmg, b.owner); puff(res.point); done = true; b.end = res.point; }
     else {
       b.p.add(step);
-      if (b.p.y < groundAt(b.p.x, b.p.z)) { puff(b.p); done = true; }
+      if (b.p.y < surfaceAt(b.p.x, b.p.z) || (b.p.y < -1.1 && surfaceAt(b.p.x, b.p.z) < -1.1)) { puff(b.p); done = true; b.end = b.p.clone(); }
     }
+    if (b.w.boom && (done || b.t > 3) && b.owner === myKey()) { const ep = (b.end || b.p).clone(); ep.y = Math.max(ep.y, groundAt(ep.x, ep.z) + 0.2); explode(ep, b.owner); }
     b.m.position.copy(b.p);
     b.m.quaternion.setFromUnitVectors(_z, dir);
     if (done || b.t > 3) { scene.remove(b.m); projs.splice(i, 1); }
