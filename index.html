@@ -465,6 +465,71 @@ function rawH(x, z) {
   return lerp(-9, 3.2 + hills, fall);
 }
 for (let i = 0; i <= SEG; i++) for (let j = 0; j <= SEG; j++) heights[i * W1 + j] = rawH(-HALF + j * CELL, -HALF + i * CELL);
+// --- Río con una pequeña laguna: nace tierra adentro y baja hasta el mar por la zona más baja ---
+const river = [];
+{
+  const rng = mulberry(WORLD_SEED + 31);
+  let bestA = 0, bestScore = 1e9;
+  for (let k = 0; k < 24; k++) {
+    const a = k / 24 * TAU + rng() * 0.1;
+    let mx = 0;
+    for (let r = 95; r < ISL; r += 10) mx = Math.max(mx, rawH(Math.cos(a) * r, Math.sin(a) * r));
+    const score = mx + Math.abs(rawH(Math.cos(a) * 95, Math.sin(a) * 95) - 7) * 0.6;
+    if (score < bestScore) { bestScore = score; bestA = a; }
+  }
+  for (let r = 95; r <= ISL + 70; r += 6) {
+    const t = clamp((r - 95) / (ISL - 60), 0, 1);
+    const a = bestA + Math.sin(r * 0.019) * 0.2 + Math.sin(r * 0.047 + 1.3) * 0.07;
+    river.push({ x: Math.cos(a) * r, z: Math.sin(a) * r, w: lerp(4.5, 8, t) });
+  }
+}
+const LAKE = { x: river[0].x, z: river[0].z, r: 17 };
+// Distancia al borde del agua del río o la laguna (negativa: dentro del agua)
+function riverDist(x, z) {
+  let best = Math.hypot(x - LAKE.x, z - LAKE.z) - LAKE.r;
+  for (let i = 0; i < river.length - 1; i++) {
+    const a = river[i], b = river[i + 1], ex = b.x - a.x, ez = b.z - a.z, l2 = ex * ex + ez * ez;
+    const t = clamp(((x - a.x) * ex + (z - a.z) * ez) / l2, 0, 1);
+    const d = Math.hypot(x - a.x - ex * t, z - a.z - ez * t) - lerp(a.w, b.w, t);
+    if (d < best) best = d;
+  }
+  return best;
+}
+for (let i = 0; i <= SEG; i++) for (let j = 0; j <= SEG; j++) {
+  const k = i * W1 + j, rd = riverDist(-HALF + j * CELL, -HALF + i * CELL);
+  if (rd < 14) heights[k] = Math.min(heights[k], lerp(-2.4, heights[k], smooth(-1, 12, rd)));
+}
+// Carreteras y puentes (se construyen después de las casas)
+const ROAD_W = 6, roads = [], roadSegs = [], decks = [], RG = 25, RGN = Math.ceil(MAP / RG);
+const roadGrid = Array.from({ length: RGN * RGN }, () => []);
+function roadDist(x, z) {
+  const gx = Math.floor((x + HALF) / RG), gz = Math.floor((z + HALF) / RG);
+  if (gx < 0 || gz < 0 || gx >= RGN || gz >= RGN) return 1e9;
+  let best = 1e9;
+  for (const sg of roadGrid[gz * RGN + gx]) {
+    const ex = sg.bx - sg.ax, ez = sg.bz - sg.az, l2 = ex * ex + ez * ez || 1;
+    const t = clamp(((x - sg.ax) * ex + (z - sg.az) * ez) / l2, 0, 1);
+    const d = Math.hypot(x - sg.ax - ex * t, z - sg.az - ez * t);
+    if (d < best) best = d;
+  }
+  return best;
+}
+function onRoad(x, z, extra) { return roadDist(x, z) < ROAD_W / 2 + (extra || 0); }
+function deckAt(x, z) {
+  for (const d of decks) {
+    const dx = x - d.x, dz = z - d.z, u = dx * d.dx + dz * d.dz, v = -dx * d.dz + dz * d.dx;
+    if (Math.abs(u) < d.hl && Math.abs(v) < d.hw) return d.y;
+  }
+  return -99;
+}
+// Altura para los vehículos: el suelo o el tablero del puente si van por encima
+let _vy = null;
+function driveAt(x, z) {
+  const g = groundAt(x, z);
+  if (_vy == null || !decks.length) return g;
+  const d = deckAt(x, z);
+  return d > g && _vy > d - 1.5 ? d : g;
+}
 // Biomas suaves: pradera (base), bosque y campos secos; en lo alto, colinas rocosas.
 // Biomas templados que se mezclan poco a poco (nada de desierto junto a nieve):
 // pradera, pradera de flores, bosque, bosque otoñal, pinar (en lo alto), humedal (en lo bajo) y campos secos.
@@ -605,9 +670,10 @@ function addCircle(x, z, r) {
   if (gx < 0 || gz < 0 || gx >= GN || gz >= GN) return;
   circleGrid[gz * GN + gx].push({ x, z, r });
 }
-function surfaceAt(x, z) {
+function surfaceAt(x, z, yRef) {
   let g = groundAt(x, z);
   for (const h of houses) if (x > h.x0 && x < h.x1 && z > h.z0 && z < h.z1 && h.floor > g) g = h.floor;
+  if (decks.length) { const d = deckAt(x, z); if (d > g && (yRef == null || yRef > d - 1.5)) g = d; }
   return g;
 }
 function insideHouse(x, z) {
@@ -721,10 +787,136 @@ const shops = [];
   });
 }
 
+// --- Carreteras: pocas, conectando los pueblos de toda la isla, con puentes sobre el río ---
+const roadTex = (() => {
+  const cv = document.createElement('canvas'); cv.width = 64; cv.height = 256;
+  const g = cv.getContext('2d'), rr = mulberry(5);
+  g.fillStyle = '#4a4a4e'; g.fillRect(0, 0, 64, 256);
+  for (let i = 0; i < 1600; i++) { const v = 60 + rr() * 40 | 0; g.fillStyle = 'rgba(' + v + ',' + v + ',' + (v + 4) + ',0.5)'; g.fillRect(rr() * 64, rr() * 256, 1.5, 1.5); }
+  g.fillStyle = '#e8e4d8'; g.fillRect(3, 0, 2, 256); g.fillRect(59, 0, 2, 256);
+  g.fillStyle = '#e8c547'; g.fillRect(31, 0, 2, 120);
+  const t = new T.CanvasTexture(cv); t.wrapS = t.wrapT = T.RepeatWrapping; t.anisotropy = 4;
+  return t;
+})();
+const roadMat = new T.MeshLambertMaterial({ map: roadTex, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+{
+  const rng = mulberry(WORLD_SEED + 57);
+  const blocked = (x, z, m) => houses.some(o => x > o.x0 - m && x < o.x1 + m && z > o.z0 - m && z < o.z1 + m) || shops.some(sp => Math.hypot(sp.sx - x, sp.sz - z) < 2.5 + m);
+  // Puntos de pueblo: delante de cada casa, hacia el centro de la isla
+  const cands = [];
+  for (const h of houses) {
+    let dx = -h.cx, dz = -h.cz; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l;
+    const off = Math.max(h.x1 - h.x0, h.z1 - h.z0) / 2 + 7;
+    const x = h.cx + dx * off, z = h.cz + dz * off;
+    if (groundAt(x, z) > 2.5 && !blocked(x, z, 3.5) && riverDist(x, z) > 8) cands.push({ x, z });
+  }
+  // Unos 10 pueblos repartidos por todo el mapa
+  const hubs = [];
+  if (cands.length) {
+    hubs.push(cands.reduce((a, b) => Math.hypot(a.x, a.z) < Math.hypot(b.x, b.z) ? a : b));
+    while (hubs.length < 10) {
+      let best = null, bd = 0;
+      for (const c of cands) { const d = Math.min(...hubs.map(h => Math.hypot(h.x - c.x, h.z - c.z))); if (d > bd) { bd = d; best = c; } }
+      if (!best || bd < 55) break;
+      hubs.push(best);
+    }
+  }
+  const tryPath = (a, b, wob) => {
+    const L = Math.hypot(b.x - a.x, b.z - a.z), n = Math.max(2, Math.ceil(L / 3));
+    const px = -(b.z - a.z) / L, pz = (b.x - a.x) / L;
+    const pts = []; let prev = null, cross = 0, wet = false;
+    for (let i = 0; i <= n; i++) {
+      const t = i / n, o = wob * Math.sin(t * Math.PI);
+      const x = lerp(a.x, b.x, t) + px * o, z = lerp(a.z, b.z, t) + pz * o, h = groundAt(x, z), rd = riverDist(x, z);
+      if (t > 0.02 && t < 0.98 && blocked(x, z, ROAD_W / 2 + 1)) return null;
+      if (h < 1.2) { if (rd < 16) { if (!wet) { cross++; wet = true; } } else return null; } else wet = false;
+      if (prev != null && rd > 16 && Math.abs(h - prev) / (L / n) > 0.4) return null;
+      prev = h; pts.push({ x, z });
+    }
+    return cross > 1 ? null : { pts, cross, L, cost: L + cross * 70 };
+  };
+  const edges = [];
+  for (let i = 0; i < hubs.length; i++) for (let j = i + 1; j < hubs.length; j++) {
+    const L = Math.hypot(hubs[i].x - hubs[j].x, hubs[i].z - hubs[j].z);
+    if (L > 280) continue;
+    const e = tryPath(hubs[i], hubs[j], (rng() - 0.5) * 26) || tryPath(hubs[i], hubs[j], 0);
+    if (e) { e.i = i; e.j = j; edges.push(e); }
+  }
+  edges.sort((a, b) => a.cost - b.cost);
+  // Árbol mínimo (todos conectados) y un par de tramos más para hacer algún circuito
+  const parent = hubs.map((_, i) => i), find = i => parent[i] === i ? i : (parent[i] = find(parent[i]));
+  const chosen = [];
+  for (const e of edges) { const a = find(e.i), b = find(e.j); if (a !== b) { parent[a] = b; chosen.push(e); e.used = true; } }
+  let extra = 0;
+  for (const e of edges) { if (extra >= 2) break; if (!e.used && e.L < 210) { chosen.push(e); e.used = true; extra++; } }
+  const regSeg = (ax, az, bx, bz) => {
+    const sg = { ax, az, bx, bz }; roadSegs.push(sg);
+    const m = ROAD_W + 4, x0 = Math.floor((Math.min(ax, bx) - m + HALF) / RG), x1 = Math.floor((Math.max(ax, bx) + m + HALF) / RG), z0 = Math.floor((Math.min(az, bz) - m + HALF) / RG), z1 = Math.floor((Math.max(az, bz) + m + HALF) / RG);
+    for (let gz = Math.max(0, z0); gz <= Math.min(RGN - 1, z1); gz++) for (let gx = Math.max(0, x0); gx <= Math.min(RGN - 1, x1); gx++) roadGrid[gz * RGN + gx].push(sg);
+  };
+  const deckMat = new T.MeshLambertMaterial({ color: 0x8d8a82 }), railMat = new T.MeshLambertMaterial({ color: 0x6b5236 }), pillarMat = new T.MeshLambertMaterial({ color: 0x9a968c });
+  for (const e of chosen) {
+    const pts = e.pts;
+    // Puente: del último punto seco antes del agua al primero seco después
+    let bridge = null;
+    if (e.cross) {
+      let i0 = -1, i1 = -1;
+      for (let i = 0; i < pts.length; i++) if (groundAt(pts[i].x, pts[i].z) < 1.2) { if (i0 < 0) i0 = i; i1 = i; }
+      const A = pts[Math.max(0, i0 - 1)], B = pts[Math.min(pts.length - 1, i1 + 1)];
+      const len = Math.hypot(B.x - A.x, B.z - A.z) + 4, dx = (B.x - A.x) / (len - 4), dz = (B.z - A.z) / (len - 4);
+      const y = Math.max(groundAt(A.x, A.z), groundAt(B.x, B.z), 1.6) + 0.3;
+      bridge = { x: (A.x + B.x) / 2, z: (A.z + B.z) / 2, dx, dz, hl: len / 2, hw: ROAD_W / 2 + 0.6, y };
+      decks.push(bridge);
+      const yaw = Math.atan2(dx, dz), grp = new T.Group();
+      grp.position.set(bridge.x, y, bridge.z); grp.rotation.y = yaw;
+      const deck = new T.Mesh(new T.BoxGeometry(bridge.hw * 2, 0.5, len), deckMat); deck.position.y = -0.25; deck.castShadow = deck.receiveShadow = true; grp.add(deck);
+      for (const sx of [-1, 1]) {
+        const rail = new T.Mesh(new T.BoxGeometry(0.12, 0.12, len), railMat); rail.position.set(sx * (bridge.hw - 0.1), 0.95, 0); grp.add(rail);
+        for (let k = -len / 2 + 0.6; k <= len / 2 - 0.5; k += 2.2) { const post = new T.Mesh(new T.BoxGeometry(0.14, 1.0, 0.14), railMat); post.position.set(sx * (bridge.hw - 0.1), 0.5, k); grp.add(post); }
+      }
+      for (const k of [-0.22, 0.22]) for (const sx of [-1, 1]) {
+        const ph = y + 3; const pl = new T.Mesh(new T.CylinderGeometry(0.35, 0.45, ph, 8), pillarMat);
+        pl.position.set(sx * (bridge.hw - 0.8), -ph / 2 - 0.4, k * len); pl.castShadow = true; grp.add(pl);
+      }
+      scene.add(grp); obstacles.push(deck);
+    }
+    // Cinta de asfalto que sigue el terreno (y el puente)
+    const pos = [], uv = [], idx = [];
+    let dist = 0;
+    for (let i = 0; i < pts.length; i++) {
+      const p0 = pts[Math.max(0, i - 1)], p1 = pts[Math.min(pts.length - 1, i + 1)];
+      let tx = p1.x - p0.x, tz = p1.z - p0.z; const tl = Math.hypot(tx, tz) || 1; tx /= tl; tz /= tl;
+      const nx = -tz, nz = tx;
+      if (i) dist += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].z - pts[i - 1].z);
+      for (const sd of [-1, 1]) {
+        const x = pts[i].x + nx * sd * ROAD_W / 2, z = pts[i].z + nz * sd * ROAD_W / 2;
+        let y = Math.max(groundAt(x, z), groundAt(pts[i].x, pts[i].z)) + 0.12;
+        if (bridge) { const dk = deckAt(pts[i].x, pts[i].z); if (dk > -99) y = dk + 0.03; }
+        pos.push(x, y, z); uv.push(sd < 0 ? 0 : 1, dist / 12);
+      }
+      if (i) { const a = (i - 1) * 2; idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); }
+      if (i) regSeg(pts[i - 1].x, pts[i - 1].z, pts[i].x, pts[i].z);
+    }
+    const geo = new T.BufferGeometry();
+    geo.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
+    geo.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
+    geo.setIndex(idx); geo.computeVertexNormals();
+    const mesh = new T.Mesh(geo, roadMat); mesh.receiveShadow = true; scene.add(mesh);
+    roads.push(pts);
+  }
+  // Cruces de pueblo: una placa de asfalto liso
+  const plazaMat = new T.MeshLambertMaterial({ color: 0x4a4a4e, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
+  for (const h of hubs) if (roads.some(r => Math.hypot(r[0].x - h.x, r[0].z - h.z) < 1 || Math.hypot(r[r.length - 1].x - h.x, r[r.length - 1].z - h.z) < 1)) {
+    const g0 = groundAt(h.x, h.z);
+    const pm = new T.Mesh(new T.CircleGeometry(5.2, 20), plazaMat); pm.rotation.x = -Math.PI / 2; pm.position.set(h.x, g0 + 0.1, h.z); pm.receiveShadow = true; scene.add(pm);
+    regSeg(h.x, h.z, h.x + 0.01, h.z);
+  }
+}
+
 // --- Árboles, palmeras, arbustos y rocas ---
 {
   const rng = mulberry(WORLD_SEED + 7);
-  const near = (x, z) => houses.some(o => x > o.x0 - 3 && x < o.x1 + 3 && z > o.z0 - 3 && z < o.z1 + 3);
+  const near = (x, z) => houses.some(o => x > o.x0 - 3 && x < o.x1 + 3 && z > o.z0 - 3 && z < o.z1 + 3) || onRoad(x, z, 2.5);
   const pines = [], rounds = [], palms = [];
   let tries = 0;
   const acacias = [];
@@ -867,6 +1059,10 @@ mapImg.width = mapImg.height = 256;
   g.putImageData(img, 0, 0);
   g.fillStyle = '#4f8fa8';
   for (const pd of ponds) { g.beginPath(); g.arc((pd.x + HALF) / MAP * 256, (pd.z + HALF) / MAP * 256, Math.max(1, pd.r / MAP * 256), 0, TAU); g.fill(); }
+  g.strokeStyle = '#55555a'; g.lineWidth = 2; g.lineJoin = 'round';
+  for (const r of roads) { g.beginPath(); r.forEach((pt, i) => { const X = (pt.x + HALF) / MAP * 256, Y = (pt.z + HALF) / MAP * 256; if (i) g.lineTo(X, Y); else g.moveTo(X, Y); }); g.stroke(); }
+  g.strokeStyle = '#b08a5a'; g.lineWidth = 3;
+  for (const d of decks) { g.beginPath(); g.moveTo((d.x - d.dx * d.hl + HALF) / MAP * 256, (d.z - d.dz * d.hl + HALF) / MAP * 256); g.lineTo((d.x + d.dx * d.hl + HALF) / MAP * 256, (d.z + d.dz * d.hl + HALF) / MAP * 256); g.stroke(); }
   g.fillStyle = '#6b4a33';
   for (const h of houses) g.fillRect((h.x0 + HALF) / MAP * 256, (h.z0 + HALF) / MAP * 256, (h.x1 - h.x0) / MAP * 256, (h.z1 - h.z0) / MAP * 256);
 }
@@ -1728,7 +1924,7 @@ function collide(b, r, skipVeh) {
 function vertical(b, dt) {
   b.vy -= 22 * dt;
   b.y += b.vy * dt;
-  const s = surfaceAt(b.x, b.z);
+  const s = surfaceAt(b.x, b.z, b.y);
   b.swim = false;
   if (s < -1.1) {
     if (b.y <= -1.1) { b.y = -1.1; b.vy = Math.max(0, b.vy); b.onGround = true; b.swim = true; return; }
@@ -2756,14 +2952,19 @@ function spawnVehicles(seed) {
   let tries = 0;
   while (vehicles.length < 24 && tries++ < 5000) {
     let x, z;
-    if (r() < 0.6 && houses.length) { const h = houses[Math.floor(r() * houses.length)], a = r() * TAU; x = h.cx + Math.cos(a) * 11; z = h.cz + Math.sin(a) * 11; }
+    let ryaw = null;
+    if (r() < 0.4 && roadSegs.length) {
+      const sg = roadSegs[Math.floor(r() * roadSegs.length)], ex = sg.bx - sg.ax, ez = sg.bz - sg.az, el = Math.hypot(ex, ez);
+      if (el < 1) continue;
+      const sd = r() < 0.5 ? -1 : 1; x = sg.ax - ez / el * sd * (ROAD_W / 2 + 1.6); z = sg.az + ex / el * sd * (ROAD_W / 2 + 1.6); ryaw = Math.atan2(-ex, -ez) + (r() < 0.5 ? Math.PI : 0);
+    } else if (r() < 0.6 && houses.length) { const h = houses[Math.floor(r() * houses.length)], a = r() * TAU; x = h.cx + Math.cos(a) * 11; z = h.cz + Math.sin(a) * 11; }
     else { const a = r() * TAU, d = Math.sqrt(r()) * ISL * 0.85; x = Math.cos(a) * d; z = Math.sin(a) * d; }
     const g0 = groundAt(x, z);
     if (g0 < 3 || insideHouse(x, z) || !circleFree(x, z, 2.6)) continue;
     if (Math.abs(groundAt(x + 2, z) - g0) > 0.9 || Math.abs(groundAt(x, z + 2) - g0) > 0.9) continue;
     if (houses.some(o => x > o.x0 - 2.5 && x < o.x1 + 2.5 && z > o.z0 - 2.5 && z < o.z1 + 2.5)) continue;
     if (vehicles.some(v => Math.hypot(v.x - x, v.z - z) < 22)) continue;
-    const rt = r(), type = rt < 0.3 ? 'jeep' : rt < 0.5 ? 'moto' : rt < 0.7 ? 'buggy' : rt < 0.88 ? 'quad' : 'truck', yaw = r() * TAU;
+    const rt = r(), type = rt < 0.3 ? 'jeep' : rt < 0.5 ? 'moto' : rt < 0.7 ? 'buggy' : rt < 0.88 ? 'quad' : 'truck', yaw = ryaw != null ? ryaw : r() * TAU;
     if (type === 'truck' && !circleFree(x, z, 3.2)) continue;
     const v = { id: vehicles.length, type, T: VEH_TYPES[type], x, z, y: g0, yaw, speed: 0, steer: 0, el: -1, driver: null, tx: x, tz: z, tyaw: yaw, pitch: 0, roll: 0, wheelRot: 0, vx: 0, vz: 0, vy: 0, vyG: 0, air: false, yr: 0, susp: 0, suspV: 0, dp: 0, dr: 0, coastBy: null, ty: null, occ: [], mesh: makeVehMesh(type, cols[Math.floor(r() * cols.length)]), engT: 0 };
     vehicles.push(v); vehGroups.push(v.mesh.g);
@@ -2771,20 +2972,22 @@ function spawnVehicles(seed) {
   }
 }
 function vehGround(v) {
+  _vy = v.y;
   const fx = -Math.sin(v.yaw), fz = -Math.cos(v.yaw), L = v.T.L;
-  return (Math.max(-0.6, groundAt(v.x + fx * L, v.z + fz * L)) + Math.max(-0.6, groundAt(v.x - fx * L, v.z - fz * L))) / 2;
+  return (Math.max(-0.6, driveAt(v.x + fx * L, v.z + fz * L)) + Math.max(-0.6, driveAt(v.x - fx * L, v.z - fz * L))) / 2;
 }
 // follow === false: la altura la lleva la física (saltos); si no, el vehículo se pega al suelo.
 function groundPose(v, dt, follow) {
+  _vy = v.y;
   const fx = -Math.sin(v.yaw), fz = -Math.cos(v.yaw), rx = Math.cos(v.yaw), rz = -Math.sin(v.yaw);
   const L = v.T.L, W = v.T.W;
-  const hf = Math.max(-0.6, groundAt(v.x + fx * L, v.z + fz * L)), hb = Math.max(-0.6, groundAt(v.x - fx * L, v.z - fz * L));
+  const hf = Math.max(-0.6, driveAt(v.x + fx * L, v.z + fz * L)), hb = Math.max(-0.6, driveAt(v.x - fx * L, v.z - fz * L));
   const gy = (hf + hb) / 2;
   v.gy = gy;
   if (follow !== false || v.y < gy) v.y = gy;
   const pitch = Math.atan2(hf - hb, 2 * L);
   let roll;
-  if (W > 0) { const hr = groundAt(v.x + rx * W, v.z + rz * W), hl = groundAt(v.x - rx * W, v.z - rz * W); roll = Math.atan2(hl - hr, 2 * W); }
+  if (W > 0) { const hr = driveAt(v.x + rx * W, v.z + rz * W), hl = driveAt(v.x - rx * W, v.z - rz * W); roll = Math.atan2(hl - hr, 2 * W); }
   else roll = -v.steer * Math.min(1, Math.abs(v.speed) / 14) * 0.38;
   const air = v.y > gy + 0.08;
   const tp = air ? clamp((v.vy || 0) * 0.03, -0.4, 0.4) : pitch + (v.dp || 0);
@@ -2884,27 +3087,29 @@ function exitVehicleFrom(v) {
 }
 // Física del vehículo: inercia, agarre lateral (derrapes), pendientes, saltos, suspensión y rebotes.
 function simVehicle(v, dt, f, s, hand) {
+  _vy = v.y;
   const VT = v.T, moto = !!v.T.bike;
   const fx = -Math.sin(v.yaw), fz = -Math.cos(v.yaw), rx = Math.cos(v.yaw), rz = -Math.sin(v.yaw);
   let vF = v.vx * fx + v.vz * fz, vR = v.vx * rx + v.vz * rz;
   const vF0 = vF;
-  const gh = groundAt(v.x, v.z), sandy = gh < 2.6, wet = gh < 0.3;
+  const gh = driveAt(v.x, v.z), road = onRoad(v.x, v.z) || deckAt(v.x, v.z) > -99, sandy = gh < 2.6 && !road, wet = gh < 0.3 && !road;
+  const vmax = VT.max * (road ? 1.2 : 1);
   v.steer = lerp(v.steer, -s, Math.min(1, dt * (moto ? 7 : 5)));
   if (!v.air) {
     // Motor y frenos (el motor rinde menos cuanto más rápido vas)
     const pw = VT.acc * (sandy ? 0.75 : 1);
-    if (f > 0) vF += (vF < -0.5 ? pw * 2.2 : pw * Math.max(0.12, 1 - vF / VT.max)) * dt;
+    if (f > 0) vF += (vF < -0.5 ? pw * 2.2 : pw * Math.max(0.12, 1 - vF / vmax)) * dt;
     else if (f < 0) vF -= (vF > 0.5 ? pw * 1.9 : pw * 0.55 * Math.max(0, 1 + vF / 8)) * dt;
     // Rozamiento de las ruedas y del aire (freno de mano con Espacio)
     const rr = (sandy ? 2.4 : 1.0) + (f === 0 ? 1.5 : 0) + (hand ? 8 : 0);
     vF -= Math.sign(vF) * Math.min(Math.abs(vF), (rr + 0.0018 * vF * vF) * dt);
     // Gravedad en pendiente: cuesta arriba frena, cuesta abajo acelera; de lado empuja
-    const sF = (groundAt(v.x + fx * 1.2, v.z + fz * 1.2) - groundAt(v.x - fx * 1.2, v.z - fz * 1.2)) / 2.4;
-    const sR = (groundAt(v.x + rx, v.z + rz) - groundAt(v.x - rx, v.z - rz)) / 2;
+    const sF = (driveAt(v.x + fx * 1.2, v.z + fz * 1.2) - driveAt(v.x - fx * 1.2, v.z - fz * 1.2)) / 2.4;
+    const sR = (driveAt(v.x + rx, v.z + rz) - driveAt(v.x - rx, v.z - rz)) / 2;
     vF -= 9.8 * sF * 0.85 * dt;
     vR -= 9.8 * sR * 0.6 * dt;
     // Agarre lateral: con poco agarre (arena, freno de mano) el vehículo derrapa
-    const grip = (moto ? 11 : 8) * (sandy ? 0.55 : 1) * (hand ? 0.16 : 1) * (wet ? 0.6 : 1);
+    const grip = (moto ? 11 : 8) * (sandy ? 0.55 : 1) * (hand ? 0.16 : 1) * (wet ? 0.6 : 1) * (road ? 1.15 : 1);
     vR *= Math.exp(-grip * dt);
     // Dirección
     const turnK = clamp(Math.abs(vF) / 4, 0, 1) * (1 - Math.min(1, Math.abs(vF) / VT.max) * 0.45);
@@ -2915,7 +3120,7 @@ function simVehicle(v, dt, f, s, hand) {
     v.yr = (v.yr || 0) * Math.exp(-0.8 * dt);
     vF -= Math.sign(vF) * Math.min(Math.abs(vF), 0.0018 * vF * vF * dt);
   }
-  vF = clamp(vF, -9, VT.max * 1.3);
+  vF = clamp(vF, -9, vmax * 1.3);
   v.yaw += v.yr * dt;
   v.vx = fx * vF + rx * vR; v.vz = fz * vF + rz * vR;
   if (!v.air) {
@@ -2925,7 +3130,7 @@ function simVehicle(v, dt, f, s, hand) {
   }
   // Avanzar y chocar
   let nx = v.x + v.vx * dt, nz = v.z + v.vz * dt, hit = 0;
-  if (groundAt(nx, nz) < -0.6) {
+  if (driveAt(nx, nz) < -0.6) {
     if (Math.hypot(v.vx, v.vz) > 3 && v.driver === myKey()) centerMsg('No se puede entrar al mar', 1);
     hit = Math.hypot(v.vx, v.vz);
     v.vx *= -0.3; v.vz *= -0.3; nx = v.x; nz = v.z;
@@ -3244,7 +3449,7 @@ function updateGrass(force) {
       const x = (i + h1) * st, z = (j + h2) * st;
       if ((x - cx) ** 2 + (z - cz) ** 2 > R * R) continue;
       const y = groundAt(x, z);
-      if (y < 3.3 || y > 30 || insideHouse(x, z)) continue;
+      if (y < 3.3 || y > 30 || insideHouse(x, z) || onRoad(x, z, 0.4)) continue;
       const s2 = 0.7 + h1 * 0.7;
       p.set(x, y - 0.05, z); q.setFromAxisAngle(up, h2 * TAU); sc.set(s2, s2 * (0.8 + h2 * 0.5), s2);
       m.compose(p, q, sc); grass.setMatrixAt(n, m);
