@@ -23,6 +23,16 @@ button:hover{background:rgba(255,255,255,.16)}
 button.primary{background:var(--acc);border-color:var(--acc);color:#1b0d02}
 button.primary:hover{background:#ff9140}
 button:disabled{opacity:.45;cursor:default}
+.panel.shoppanel{width:min(720px,100%);max-height:94vh;overflow:auto;gap:6px}
+.shoppanel h2{margin:0 0 4px}
+.shoppanel .note{margin:0}
+#shoplist{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:6px 0 10px}
+#shoplist h3{grid-column:1/-1;margin:6px 0 0;font-size:13px;opacity:.8}
+#shoplist button{display:flex;justify-content:space-between;align-items:center;gap:6px;text-align:left;font-size:13px;min-height:36px;padding:6px 10px}
+@media (max-width:620px){#shoplist{grid-template-columns:1fr 1fr}}
+#shoplist button b{color:#ffd24a;white-space:nowrap}
+#coins{color:#ffd24a}
+#aimhint{position:absolute;right:16px;top:58px;background:rgba(0,0,0,.45);padding:5px 10px;border-radius:9px;font-size:13px}
 button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--acc2);outline-offset:2px}
 input,select{min-height:44px;padding:8px 12px;border-radius:10px;border:1px solid var(--line);background:rgba(0,0,0,.35);font-size:16px}
 input[type=range]{padding:0;width:100%;accent-color:var(--acc)}
@@ -133,7 +143,7 @@ details ul{margin:6px 0 0;padding-left:18px}
 
 <div id="hud" hidden>
   <canvas id="mini" width="200" height="200"></canvas>
-  <div id="topc"><div id="alive">Vivos: -</div><div id="kills">Bajas: 0</div><div id="zone">Zona</div></div>
+  <div id="aimhint">V disparar · Z apuntar</div><div id="topc"><div id="alive">Vivos: -</div><div id="kills">Bajas: 0</div><div id="coins">🪙 0</div><div id="zone">Zona</div></div>
   <div id="team" hidden></div>
   <div id="feed"></div>
   <div id="cross"><i></i><i></i><i></i><i></i></div>
@@ -184,6 +194,7 @@ details ul{margin:6px 0 0;padding-left:18px}
         <li>WASD mover · Shift correr (gasta aguante, la barra amarilla) · Espacio saltar / abrir paracaídas · C agacharse</li>
         <li><b>V disparar</b> (mantener para ráfaga) · <b>Z apuntar</b> (pulsa para activar/desactivar) · también vale el clic izquierdo y derecho · con mira, Shift contiene la respiración · R recargar</li>
         <li>E coger · 1 y 2 o rueda: cambiar de arma · H botiquín · G granada · M mapa</li>
+        <li>Tiendas (puestos con el letrero TIENDA, cuadrados amarillos en el mapa): E para abrir · compra armas, objetos o revive a un compañero eliminado</li>
         <li>T poner un muro de hielo (para cubrirte) · Q usar tu habilidad</li>
         <li>F subir o bajar de un vehículo · X cambiar de asiento · al volante: WS acelerar/frenar, AD girar, Espacio freno de mano · los pasajeros pueden disparar</li>
       </ul>
@@ -209,6 +220,14 @@ details ul{margin:6px 0 0;padding-left:18px}
   </div>
 </section>
 
+<section id="shop" class="screen center" hidden>
+  <div class="panel shoppanel">
+    <h2>Tienda <span id="shopcoins"></span></h2>
+    <p class="note">Monedas: las encuentras en el suelo y te dan 50 por cada eliminación. E o Esc para cerrar.</p>
+    <div id="shoplist"></div>
+    <button id="shopclose" class="primary">CERRAR Y SEGUIR</button>
+  </div>
+</section>
 <section id="pause" class="screen center" hidden>
   <div class="panel">
     <h2>Pausa</h2>
@@ -619,6 +638,41 @@ function insideHouse(x, z) {
   }
 }
 
+// --- Tiendas ---
+// Un puesto junto a una de cada tres casas (mismo sitio para todos los jugadores).
+const shops = [];
+{
+  const cv = document.createElement('canvas'); cv.width = 256; cv.height = 72;
+  const c2 = cv.getContext('2d');
+  c2.fillStyle = '#1b2433'; c2.fillRect(0, 0, 256, 72); c2.strokeStyle = '#ffd24a'; c2.lineWidth = 6; c2.strokeRect(3, 3, 250, 66);
+  c2.fillStyle = '#ffd24a'; c2.font = 'bold 44px system-ui, sans-serif'; c2.textAlign = 'center'; c2.textBaseline = 'middle'; c2.fillText('TIENDA', 128, 38);
+  const signMat = new T.SpriteMaterial({ map: new T.CanvasTexture(cv), depthWrite: false });
+  const counterMat = new T.MeshLambertMaterial({ color: 0x8a5a33 }), topMat = new T.MeshLambertMaterial({ color: 0xd9c39a });
+  const awnMat = new T.MeshLambertMaterial({ color: 0xe0503c }), poleMat = new T.MeshLambertMaterial({ color: 0x5a4632 });
+  const glowMat = new T.MeshBasicMaterial({ color: 0xffd24a, transparent: true, opacity: 0.35, depthWrite: false });
+  houses.forEach((h, i) => {
+    if (i % 3 !== 0) return;
+    for (const [ox, oz, yaw] of [[h.x1 + 3.2, (h.z0 + h.z1) / 2, -Math.PI / 2], [h.x0 - 3.2, (h.z0 + h.z1) / 2, Math.PI / 2], [(h.x0 + h.x1) / 2, h.z1 + 3.2, 0], [(h.x0 + h.x1) / 2, h.z0 - 3.2, Math.PI]]) {
+      const g0 = groundAt(ox, oz);
+      if (g0 < 2 || Math.abs(g0 - groundAt(ox + 1, oz + 1)) > 0.8) continue;
+      const g = new T.Group(); g.position.set(ox, g0, oz); g.rotation.y = yaw;
+      const counter = new T.Mesh(new T.BoxGeometry(2.2, 1.05, 0.8), counterMat); counter.position.y = 0.52; counter.castShadow = counter.receiveShadow = true; g.add(counter);
+      const top = new T.Mesh(new T.BoxGeometry(2.4, 0.08, 1.0), topMat); top.position.y = 1.08; g.add(top);
+      for (const sx of [-1.1, 1.1]) { const pole = new T.Mesh(new T.BoxGeometry(0.1, 2.5, 0.1), poleMat); pole.position.set(sx, 1.25, -0.35); g.add(pole); }
+      const awn = new T.Mesh(new T.BoxGeometry(2.6, 0.12, 1.5), awnMat); awn.position.set(0, 2.5, 0.1); awn.rotation.x = 0.18; awn.castShadow = true; g.add(awn);
+      const ring = new T.Mesh(new T.RingGeometry(2.4, 2.7, 32), glowMat); ring.rotation.x = -Math.PI / 2; ring.position.set(0, 0.06, 1.4); g.add(ring);
+      const sign = new T.Sprite(signMat); sign.scale.set(3.2, 0.9, 1); sign.position.y = 3.5; g.add(sign);
+      scene.add(g); obstacles.push(counter);
+      // Colisión del mostrador (caja alineada aproximada)
+      const ex = Math.abs(Math.cos(yaw)) * 1.1 + Math.abs(Math.sin(yaw)) * 0.4, ez = Math.abs(Math.sin(yaw)) * 1.1 + Math.abs(Math.cos(yaw)) * 0.4;
+      boxes.push({ x0: ox - ex, x1: ox + ex, z0: oz - ez, z1: oz + ez, y0: g0 - 1, y1: g0 + 1.1 });
+      // Donde se pone el jugador para comprar (delante del mostrador)
+      shops.push({ x: ox + Math.sin(yaw) * 1.4, z: oz + Math.cos(yaw) * 1.4, sx: ox, sz: oz });
+      break;
+    }
+  });
+}
+
 // --- Árboles, palmeras, arbustos y rocas ---
 {
   const rng = mulberry(WORLD_SEED + 7);
@@ -737,7 +791,7 @@ const WKEYS = Object.keys(WEAPONS);
 const FISTS = { n: 'Puños', dmg: 12, rpm: 150, mag: 0, spread: 0, range: 2.2, auto: false, ammo: null, pel: 1, reload: 0, zoom: 1.1, len: 0 };
 const AMMO = { L: { n: 'Balas ligeras', amt: 60 }, R: { n: 'Balas de rifle', amt: 60 }, S: { n: 'Cartuchos', amt: 16 }, F: { n: 'Balas de francotirador', amt: 10 }, B: { n: 'Flechas', amt: 10 } };
 const VEST = [null, { n: 'Chaleco nivel 1', abs: 0.3 }, { n: 'Chaleco nivel 2', abs: 0.4 }, { n: 'Chaleco nivel 3', abs: 0.55 }];
-const LOOT_TABLE = [['w:pistol', 10], ['w:smg', 9], ['w:rifle', 8], ['w:shotgun', 7], ['w:sniper', 3], ['a:L', 12], ['a:R', 10], ['a:S', 6], ['a:F', 3], ['med', 14], ['v1', 8], ['v2', 5], ['v3', 2], ['w:revolver', 5], ['w:lmg', 3], ['w:dmr', 3], ['w:crossbow', 4], ['a:B', 4], ['gren', 10], ['wall', 9]];
+const LOOT_TABLE = [['w:pistol', 10], ['w:smg', 9], ['w:rifle', 8], ['w:shotgun', 7], ['w:sniper', 3], ['a:L', 12], ['a:R', 10], ['a:S', 6], ['a:F', 3], ['med', 14], ['v1', 8], ['v2', 5], ['v3', 2], ['w:revolver', 5], ['w:lmg', 3], ['w:dmr', 3], ['w:crossbow', 4], ['a:B', 4], ['gren', 10], ['wall', 9], ['coin', 12]];
 const LOOT_SUM = LOOT_TABLE.reduce((s, e) => s + e[1], 0);
 function itemName(type) {
   if (type.startsWith('w:')) return WEAPONS[type.slice(2)].n;
@@ -745,6 +799,7 @@ function itemName(type) {
   if (type === 'med') return 'Botiquín';
   if (type === 'gren') return 'Granadas';
   if (type === 'wall') return 'Muros de hielo';
+  if (type === 'coin') return 'Monedas';
   return VEST[+type.slice(1)].n;
 }
 const lootGeo = {
@@ -789,11 +844,14 @@ function lootMesh(type) {
     m.add(new T.Mesh(lootGeo.med, lootMat.med));
     const cross = new T.Mesh(new T.BoxGeometry(0.3, 0.08, 0.36), new T.MeshBasicMaterial({ color: 0xe02424 }));
     cross.position.y = 0.18; m.add(cross);
+  } else if (type === 'coin') {
+    m = new T.Group();
+    for (let i = 0; i < 3; i++) { const c = new T.Mesh(coinGeo, coinMat); c.position.set((i - 1) * 0.12, i * 0.06, (i % 2) * 0.08); c.rotation.x = Math.PI / 2; m.add(c); }
   } else if (type === 'wall') {
     m = new T.Group();
     for (const dx of [-0.13, 0.13]) { const sl = new T.Mesh(new T.BoxGeometry(0.2, 0.42, 0.08), new T.MeshLambertMaterial({ color: 0xbfeaff, emissive: 0x3a7a99, transparent: true, opacity: 0.85 })); sl.position.x = dx; m.add(sl); }
   } else m = new T.Mesh(lootGeo.vest, lootMat.vest[+type.slice(1)]);
-  const rc = type === 'wall' ? 0x8fe0ff : type.startsWith('w:') ? 0xff9a3c : type === 'gren' ? 0xff5a3c : type === 'med' ? 0x5fe07f : type[0] === 'v' ? (type === 'v3' ? 0xc47bff : 0x5fb4ff) : 0xffd23f;
+  const rc = type === 'coin' ? 0xffd24a : type === 'wall' ? 0x8fe0ff : type.startsWith('w:') ? 0xff9a3c : type === 'gren' ? 0xff5a3c : type === 'med' ? 0x5fe07f : type[0] === 'v' ? (type === 'v3' ? 0xc47bff : 0x5fb4ff) : 0xffd23f;
   const ring = new T.Mesh(ringGeo, ringMat(rc));
   ring.rotation.x = -Math.PI / 2;
   const g = new T.Group();
@@ -1421,6 +1479,7 @@ function handlePresence(p) {
     abilityFx(kind, ex, groundAt(ex, ez), ez);
     if (kind === 'heal') healAround(p.peer, ex, ez);
   }
+  handleShopRevives(p.peer, pr.rb);
   // Reanimaciones
   if (Array.isArray(pr.rv)) for (const v of pr.rv) {
     if (!Array.isArray(v)) continue;
@@ -1502,6 +1561,13 @@ function genLoot(seed) {
     const x = (rng() * 2 - 1) * ISL * 0.9, z = (rng() * 2 - 1) * ISL * 0.9;
     if (groundAt(x, z) < 1 || insideHouse(x, z)) continue;
     add(x, z, pick()); k++;
+  }
+  // Montones de monedas por toda la isla
+  k = 0;
+  while (k < 90) {
+    const x = (rng() * 2 - 1) * ISL * 0.9, z = (rng() * 2 - 1) * ISL * 0.9;
+    if (groundAt(x, z) < 1) continue;
+    add(x, z, 'coin'); k++;
   }
 }
 function takeLoot(id, local) {
@@ -1893,7 +1959,7 @@ function botPickup(b, it) {
   if (it.taken) return;
   const t = it.type;
   if (t.startsWith('w:')) { const k = t.slice(2); if (!b.w || WRANK[k] > WRANK[b.w]) { b.w = k; b.mag = WEAPONS[k].mag; } else return; }
-  else if (t === 'gren') return;
+  else if (t === 'gren' || t === 'coin') return;
   else if (t === 'wall') { if (b.walls >= WALL_MAX) return; b.walls = Math.min(WALL_MAX, b.walls + 2); }
   else if (t === 'med') b.meds++;
   else if (t[0] === 'v') { const l = +t.slice(1); if (l > b.armorLvl) { b.armorLvl = l; b.armor = 100; } else return; }
@@ -1956,7 +2022,7 @@ function updateBots(dt, zone) {
           // Seguir al líder del equipo
           b.goal = { x: lead.x + (Math.random() - 0.5) * 8, z: lead.z + (Math.random() - 0.5) * 8, follow: true };
         } else if (!b.goal || b.goal.zone || b.goal.follow || Math.hypot(b.goal.x - b.x, b.goal.z - b.z) < 1.2) {
-          const it = nearestLoot(b.x, b.z, b.w ? 45 : 110, x => Math.hypot(x.x - zone.cx, x.z - zone.cz) < zone.r * 0.95 && (!lead || Math.hypot(x.x - lead.x, x.z - lead.z) < 30));
+          const it = nearestLoot(b.x, b.z, b.w ? 45 : 110, x => x.type !== 'coin' && Math.hypot(x.x - zone.cx, x.z - zone.cz) < zone.r * 0.95 && (!lead || Math.hypot(x.x - lead.x, x.z - lead.z) < 30));
           if (it) b.goal = { x: it.x, z: it.z, item: it.id };
           else if (lead) { const a = Math.random() * TAU; b.goal = { x: lead.x + Math.cos(a) * 6, z: lead.z + Math.sin(a) * 6 }; }
           else { const a = Math.random() * TAU, d = Math.random() * zone.r * 0.7; b.goal = { x: zone.cx + Math.cos(a) * d, z: zone.cz + Math.sin(a) * d }; }
@@ -2114,6 +2180,103 @@ function explode(p, owner) {
     const dmg = 105 * (1 - d / 7) + 10;
     dealDamage(owner, t.key, dmg);
     if (t.key !== owner) { dmgNumber(c, dmg, false); me.dmgDone += dmg; me.ms.grenDmg += dmg; }
+  }
+}
+
+// ===================== Tienda y monedas =====================
+const COIN_PILE = 10, COIN_KILL = 50, REVIVE_PRICE = 75;
+const coinGeo = new T.CylinderGeometry(0.11, 0.11, 0.03, 14);
+const coinMat = new T.MeshLambertMaterial({ color: 0xffd24a, emissive: 0x6b4a00 });
+const SHOP_ITEMS = [
+  { g: 'Armas', t: 'w:pistol', n: 'Pistola', p: 30 }, { g: 'Armas', t: 'w:smg', n: 'Subfusil', p: 80 },
+  { g: 'Armas', t: 'w:shotgun', n: 'Escopeta', p: 80 }, { g: 'Armas', t: 'w:rifle', n: 'Rifle', p: 120 },
+  { g: 'Armas', t: 'w:dmr', n: 'Rifle de tirador', p: 150 }, { g: 'Armas', t: 'w:sniper', n: 'Francotirador', p: 170 },
+  { g: 'Objetos', t: 'ammo', n: 'Munición para tus armas', p: 15 }, { g: 'Objetos', t: 'med', n: 'Botiquín', p: 20 },
+  { g: 'Objetos', t: 'gren', n: '2 granadas', p: 25 }, { g: 'Objetos', t: 'wall', n: '2 muros de hielo', p: 25 },
+  { g: 'Objetos', t: 'v2', n: 'Chaleco nivel 2', p: 60 }, { g: 'Objetos', t: 'v3', n: 'Chaleco nivel 3', p: 110 }
+];
+let shopOpen = false;
+function nearShop() {
+  if (!match || me.st !== 'play' || me.veh >= 0 || me.drop || me.down) return null;
+  for (const sh of shops) if (Math.hypot(sh.x - me.x, sh.z - me.z) < 2.6 || Math.hypot(sh.sx - me.x, sh.sz - me.z) < 2.3) return sh;
+  return null;
+}
+// Compañeros eliminados (no derribados) que se pueden revivir
+function deadAllies() {
+  return allyKeys().filter(k => { const s = keyState(k); return s && !s.alive && !(isBotKey(k) && s.hp > 0); });
+}
+function openShop() {
+  if (!nearShop()) return;
+  shopOpen = true; keys.clear(); mouseL = mouseR = false;
+  unlock();
+  renderShop();
+  $('shop').hidden = false;
+}
+function closeShop(relock) {
+  if (!shopOpen) return;
+  shopOpen = false; $('shop').hidden = true;
+  if (relock && match && me.st === 'play') lock();
+}
+function renderShop() {
+  const list = $('shoplist'); list.textContent = '';
+  $('shopcoins').textContent = '· 🪙 ' + me.coins;
+  const add = (label, price, ok, fn) => {
+    const b = document.createElement('button');
+    const sp = document.createElement('span'); sp.textContent = label; b.appendChild(sp);
+    const pr = document.createElement('b'); pr.textContent = '🪙 ' + price; b.appendChild(pr);
+    b.disabled = !ok || me.coins < price;
+    b.addEventListener('click', () => { if (me.coins < price || !nearShop()) return; me.coins -= price; fn(); sfx('pick'); renderShop(); });
+    list.appendChild(b);
+  };
+  let grp = '';
+  const head = t => { const h = document.createElement('h3'); h.textContent = t; list.appendChild(h); };
+  if (teamSize() > 1) {
+    head('Revivir compañero');
+    const dead = deadAllies();
+    if (!dead.length) { const p = document.createElement('p'); p.className = 'note'; p.style.gridColumn = '1/-1'; p.style.margin = '0'; p.textContent = 'Todos tus compañeros siguen en pie.'; list.appendChild(p); }
+    for (const k of dead) add('Revivir a ' + nameOf(k), REVIVE_PRICE, true, () => shopRevive(k));
+  }
+  for (const it of SHOP_ITEMS) {
+    if (it.g !== grp) { grp = it.g; head(grp); }
+    const ok = it.t[0] === 'v' ? +it.t.slice(1) > me.armorLvl || me.armor < 100 : it.t === 'ammo' ? me.slots.some(x => x) : true;
+    add(it.n, it.p, ok, () => {
+      if (it.t === 'ammo') { const seen = new Set(); for (const sl of me.slots) if (sl) { const a = WEAPONS[sl.k].ammo; if (!seen.has(a)) { seen.add(a); me.ammo[a] += AMMO[a].amt; } } centerMsg('Munición comprada', 1.2); }
+      else applyPickup({ type: it.t });
+    });
+  }
+}
+// Pido revivir a un compañero eliminado; aparece junto a mi tienda
+function shopRevive(k) {
+  const sh = nearShop() || { x: me.x, z: me.z };
+  const x = sh.x + (Math.random() - 0.5) * 2, z = sh.z + (Math.random() - 0.5) * 2;
+  if (isBotKey(k) && isHost()) reviveBotAt(+k.slice(1), x, z);
+  else { me.rbEv.push([++me.rbSeq, k, r1(x), r1(z)]); if (me.rbEv.length > 4) me.rbEv.shift(); }
+  feed(me.name + ' revivió a ' + nameOf(k) + ' en la tienda', true);
+  centerMsg(nameOf(k) + ' vuelve a la partida', 2);
+}
+function reviveBotAt(i, x, z) {
+  const b = bots[i];
+  if (!b || b.hp > 0 || !match || match.phase !== 'play') return;
+  Object.assign(b, { st: 0, hp: 100, down: false, bleed: 0, kb: null, kbDown: null, target: null, tpos: null, healT: 0, revT: 0, x, z, y: groundAt(x, z), w: 'pistol', mag: WEAPONS.pistol.mag, armorLvl: 0, armor: 0 });
+}
+function reviveMeAt(x, z) {
+  if (me.st !== 'dead' || !match || match.phase !== 'play') return;
+  Object.assign(me, { st: 'play', hp: 100, down: false, bleed: 0, kb: null, cause: null, x, z, y: surfaceAt(x, z) + 0.1, vy: 0, vx: 0, vz: 0, drop: 0, veh: -1, armorLvl: 0, armor: 0, waitTeam: false });
+  me.slots = [{ k: 'pistol', mag: WEAPONS.pistol.mag }, null]; me.cur = 0; me.ammo.L += 24;
+  spectate = false; showScreen(null);
+  centerMsg('¡Tu equipo te revivió en una tienda! Haz clic para jugar', 4);
+}
+function handleShopRevives(peer, list) {
+  if (!Array.isArray(list)) return;
+  for (const ev of list) {
+    if (!Array.isArray(ev)) continue;
+    const key = peer + '#rb' + ev[0];
+    if (seenHits.has(key)) continue;
+    seenHits.add(key);
+    const tgt = String(ev[1]), x = +ev[2] || 0, z = +ev[3] || 0;
+    if (!sameTeam(peer, tgt)) continue;
+    if (tgt === net.peer) reviveMeAt(x, z);
+    else if (isHost() && isBotKey(tgt)) reviveBotAt(+tgt.slice(1), x, z);
   }
 }
 
@@ -2903,6 +3066,7 @@ function startMatch(opts) {
     slots: [null, null], cur: 0, ammo: { L: 0, R: 0, S: 0, F: 0, B: 0 }, meds: 0, healT: 0, grens: 0, veh: -1, seat: 0, vs: new Map(), booms: [], boomSeq: 0, reloadT: 0, nextShot: 0, st: 'play', drop: 1, kills: 0, f: 0, fp: null,
     hits: [], hitSeq: 0, taken: [], kb: null, place: 0, dmgDone: 0, crouch: false,
     down: false, bleed: 0, kbDown: null, revs: [], revSeq: 0, revT: 0, revives: 0,
+    coins: 0, coinKills: 0, rbEv: [], rbSeq: 0,
     stam: 100, tired: false, vx: 0, vz: 0, landT: 0, bobT: 0,
     walls: 2, wallSeq: 0, wallCd: 0, abCd: 0, abEv: [], abSeq: 0, dashT: 0, dashX: 0, dashZ: 0, radarT: 0, shieldT: 0, shieldHp: 0, hotT: 0
   });
@@ -2993,6 +3157,7 @@ addEventListener('keydown', e => {
   const tag = e.target && e.target.tagName;
   if (tag === 'INPUT' || tag === 'SELECT') return;
   if (!match) return;
+  if (shopOpen) { if ((e.code === 'KeyE' || e.code === 'Escape') && !e.repeat) closeShop(e.code === 'KeyE'); return; }
   if (['Space', 'Tab', 'ArrowUp', 'ArrowDown'].includes(e.code)) e.preventDefault();
   if (e.repeat) return;
   keys.add(e.code);
@@ -3001,7 +3166,7 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyV') { mouseL = true; tryFire(true); }
   if (e.code === 'KeyZ') { mouseR = !mouseR; zAim = mouseR; }
   if (e.code === 'KeyR') startReload();
-  if (e.code === 'KeyE') pickupNear(true);
+  if (e.code === 'KeyE') { if (nearestLoot(me.x, me.z, 2.2, x => Math.abs(x.y - me.y) < 1.8)) pickupNear(true); else if (nearShop()) openShop(); }
   if (e.code === 'Digit1') switchSlot(0);
   if (e.code === 'Digit2') switchSlot(1);
   if (e.code === 'KeyH') startHeal();
@@ -3043,15 +3208,16 @@ function applyPickup(it) {
   else if (t === 'med') me.meds++;
   else if (t === 'gren') me.grens = Math.min(6, me.grens + 2);
   else if (t === 'wall') me.walls = Math.min(WALL_MAX, me.walls + 2);
+  else if (t === 'coin') { me.coins += COIN_PILE; }
+  else if (t[0] === 'v') { const l = +t.slice(1); me.armorLvl = l; me.armor = 100; }
   if (it.drop) me.ms.drop++;
-  else { const l = +t.slice(1); me.armorLvl = l; me.armor = 100; }
   takeLoot(it.id, true);
-  sfx('pick');
-  centerMsg(itemName(t), 1.2);
+  sfx(t === 'coin' ? 'beep' : 'pick');
+  centerMsg(t === 'coin' ? '+' + COIN_PILE + ' monedas' : itemName(t), 1.2);
 }
 function wantsAuto(it) {
   const t = it.type;
-  if (t.startsWith('a:')) return true;
+  if (t.startsWith('a:') || t === 'coin') return true;
   if (t === 'med') return me.meds < 5;
   if (t === 'gren') return me.grens < 6;
   if (t === 'wall') return me.walls < WALL_MAX;
@@ -3253,7 +3419,8 @@ function updateMe(dt, zone) {
   me.revT = 0;
   const near = pickupNear(false);
   const nv = near ? null : nearVehicle();
-  $('prompt').textContent = near ? 'E · coger ' + itemName(near.type) : nv ? 'F · subir a ' + nv.T.n + (freeSeat(nv) === 0 ? ' (conducir)' : ' (pasajero)') : '';
+  const shp = near ? null : nearShop();
+  $('prompt').textContent = near ? 'E · coger ' + itemName(near.type) : shp ? 'E · abrir la tienda (🪙 ' + me.coins + ')' : nv ? 'F · subir a ' + nv.T.n + (freeSeat(nv) === 0 ? ' (conducir)' : ' (pasajero)') : '';
 }
 function tickTimers(dt) {
   if (me.healT > 0) {
@@ -3354,6 +3521,7 @@ function buildPresence() {
     if (me.down) pr.bl = Math.round(me.bleed);
     pr.rv = me.revs;
     pr.ab = me.abEv;
+    pr.rb = me.rbEv;
     pr.gw = [...walls.values()].filter(w => w.owner === myKey()).map(w => [w.seq, r1(w.x), r1(w.z), r2(w.yaw), Math.max(0, Math.round(w.hp))]);
     pr.vd = me.veh; pr.vsit = me.seat;
     pr.vs = [...me.vs.values()].sort((a, b) => b[4] - a[4]).slice(0, 6);
@@ -3465,6 +3633,8 @@ function drawMap(g, size, cx, cz, span, zone, rotate) {
   g.fillStyle = '#ffffff'; g.strokeStyle = '#000'; g.lineWidth = 1 / sc;
   g.fillStyle = '#e04a3a';
   for (const c of drops) if (c) { const k3 = 6 / sc; g.fillRect(c.x - k3, c.z - k3, k3 * 2, k3 * 2); g.strokeRect(c.x - k3, c.z - k3, k3 * 2, k3 * 2); }
+  g.fillStyle = '#ffd24a';
+  for (const sh of shops) { const k4 = 5 / sc; g.fillRect(sh.sx - k4, sh.sz - k4, k4 * 2, k4 * 2); g.strokeRect(sh.sx - k4, sh.sz - k4, k4 * 2, k4 * 2); }
   g.fillStyle = '#ffffff';
   for (const v of vehicles) { const k2 = 4 / sc; g.fillRect(v.x - k2, v.z - k2, k2 * 2, k2 * 2); g.strokeRect(v.x - k2, v.z - k2, k2 * 2, k2 * 2); }
   if (me.radarT > 0 && me.st === 'play') {
@@ -3505,6 +3675,8 @@ function updateHUD(dt, zone) {
     }
   }
   $('kills').textContent = 'Bajas: ' + me.kills;
+  if (me.kills > (me.coinKills || 0)) { const n = me.kills - (me.coinKills || 0); me.coins += n * COIN_KILL; me.coinKills = me.kills; centerMsg('+' + n * COIN_KILL + ' monedas por la eliminación', 1.5); sfx('beep'); }
+  $('coins').textContent = '🪙 ' + me.coins;
   const zt = zone.idx >= ZONE_DEFS.length ? 'Zona final' : zone.shrinking ? 'La zona se cierra · ' + fmtTime(zone.timer) : 'Zona en ' + fmtTime(zone.timer);
   $('zone').textContent = zt;
   $('zone').className = zone.shrinking ? 'warn' : '';
@@ -3559,6 +3731,7 @@ function frame(now) {
     }
     if (isHost()) hostTick(dt, zone);
     if (match && me.waitTeam && match.phase === 'play' && !allyAlive()) { me.waitTeam = false; me.place = aliveTeams().size + 1; showOver(false); }
+    if (shopOpen && (!match || !nearShop())) closeShop(false);
     if (match) { updateVehicles(dt); updateGrenades(dt); updateProjectiles(dt); updateDrops(dt); updateWalls(dt); tickAbilities(dt); if (me.st === 'play') me.ms.alive += dt; }
     if (match && match.phase === 'lobby') { returnToLobby(); }
     if (match) {
@@ -3655,6 +3828,7 @@ $('name').value = S.name || 'Jugador' + Math.floor(100 + Math.random() * 900);
 $('sens').value = S.sens; $('vol').value = S.vol; $('bright').value = S.br; $('qual').value = String(S.q);
 renderProfile();
 $('outfit').addEventListener('change', () => { prof.outfit = +$('outfit').value | 0; saveProf(); });
+$('shopclose').addEventListener('click', () => closeShop(true));
 $('ability').addEventListener('change', () => { prof.ability = +$('ability').value | 0; saveProf(); $('abdesc').textContent = curAbility().d; });
 function cleanName() {
   const n = $('name').value.replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 16) || 'Jugador';
