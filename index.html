@@ -23,6 +23,13 @@ button:hover{background:rgba(255,255,255,.16)}
 button.primary{background:var(--acc);border-color:var(--acc);color:#1b0d02}
 button.primary:hover{background:#ff9140}
 button:disabled{opacity:.45;cursor:default}
+.panel.keyspanel{width:min(620px,100%);max-height:94vh;overflow:auto;gap:8px}
+#keylist{display:grid;grid-template-columns:1fr 1fr;gap:6px 14px}
+#keylist .kr{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:14px}
+#keylist button{min-width:110px;min-height:36px;padding:6px 10px}
+#keylist button.wait{background:var(--acc);color:#1b0d02}
+i[data-k]{font-style:normal;font-weight:800}
+@media (max-width:560px){#keylist{grid-template-columns:1fr}}
 .panel.shoppanel{width:min(720px,100%);max-height:94vh;overflow:auto;gap:6px}
 .shoppanel h2{margin:0 0 4px}
 .shoppanel .note{margin:0}
@@ -178,6 +185,7 @@ details ul{margin:6px 0 0;padding-left:18px}
       <label for="diff">Dificultad<select id="diff"><option value="0">Fáciles</option><option value="1" selected>Normales</option><option value="2">Difíciles</option></select></label>
     </div>
     <button id="solo" class="primary">JUGAR SOLO CON BOTS</button>
+    <button id="keysbtn">⌨ Teclas (cambiar controles)</button>
     <h2>Con amigos</h2>
     <p id="invite" class="invite" hidden></p>
     <p id="mpstatus" class="note">Conectando con la sala de juego…</p>
@@ -190,13 +198,13 @@ details ul{margin:6px 0 0;padding-left:18px}
     <details>
       <summary>Controles</summary>
       <ul>
-        <li>Clic en el juego: capturar el ratón · Esc: pausa</li>
-        <li>WASD mover · Shift correr (gasta aguante, la barra amarilla) · Espacio saltar / abrir paracaídas · C agacharse</li>
-        <li><b>V disparar</b> (mantener para ráfaga) · <b>Z apuntar</b> (pulsa para activar/desactivar) · también vale el clic izquierdo y derecho · con mira, Shift contiene la respiración · R recargar</li>
-        <li>E coger · 1 y 2 o rueda: cambiar de arma · H botiquín · G granada · M mapa</li>
-        <li>Tiendas (puestos con el letrero TIENDA, cuadrados amarillos en el mapa): E para abrir · compra armas, objetos o revive a un compañero eliminado</li>
-        <li>T poner un muro de hielo (para cubrirte) · Q usar tu habilidad</li>
-        <li>F subir o bajar de un vehículo · X cambiar de asiento · al volante: WS acelerar/frenar, AD girar, Espacio freno de mano · los pasajeros pueden disparar</li>
+        <li>Clic en el juego: capturar el ratón · Esc: pausa · las teclas se cambian en «Teclas»</li>
+        <li><i data-k="fwd"></i><i data-k="left"></i><i data-k="back"></i><i data-k="right"></i> mover · <i data-k="sprint"></i> correr (gasta aguante, la barra amarilla) · <i data-k="jump"></i> saltar / abrir paracaídas · <i data-k="crouch"></i> agacharse</li>
+        <li><b><i data-k="fire"></i> disparar</b> (mantener para ráfaga) · <b><i data-k="aim"></i> apuntar</b> · también vale el clic izquierdo y derecho · con mira, <i data-k="sprint"></i> contiene la respiración · <i data-k="reload"></i> recargar</li>
+        <li><i data-k="use"></i> coger · 1 y 2 o rueda: cambiar de arma · <i data-k="heal"></i> botiquín · <i data-k="gren"></i> granada · <i data-k="map"></i> mapa</li>
+        <li>Tiendas (puestos con el letrero TIENDA, cuadrados amarillos en el mapa): <i data-k="use"></i> para abrir · compra armas, objetos o revive a un compañero eliminado</li>
+        <li><i data-k="wall"></i> poner un muro de hielo (para cubrirte) · <i data-k="ability"></i> usar tu habilidad</li>
+        <li><i data-k="veh"></i> subir o bajar de un vehículo · <i data-k="seat"></i> cambiar de asiento · al volante: <i data-k="fwd"></i><i data-k="back"></i> acelerar/frenar, <i data-k="left"></i><i data-k="right"></i> girar, <i data-k="jump"></i> freno de mano · los pasajeros pueden disparar</li>
       </ul>
     </details>
     <p id="touchnote" class="note" hidden>Este juego necesita teclado y ratón.</p>
@@ -223,7 +231,7 @@ details ul{margin:6px 0 0;padding-left:18px}
 <section id="shop" class="screen center" hidden>
   <div class="panel shoppanel">
     <h2>Tienda <span id="shopcoins"></span></h2>
-    <p class="note">Monedas: las encuentras en el suelo y te dan 50 por cada eliminación. E o Esc para cerrar.</p>
+    <p class="note">Monedas: las encuentras en el suelo y te dan 50 por cada eliminación. <i data-k="use"></i> o Esc para cerrar.</p>
     <div id="shoplist"></div>
     <button id="shopclose" class="primary">CERRAR Y SEGUIR</button>
   </div>
@@ -238,8 +246,18 @@ details ul{margin:6px 0 0;padding-left:18px}
     <label for="vol">Volumen<input type="range" id="vol" min="0" max="1" step="0.05"></label>
     <label for="qual">Calidad gráfica<select id="qual"><option value="0">Baja (Chromebook)</option><option value="1">Media (con sombras)</option><option value="2">Alta (sombras suaves)</option></select></label>
     <p class="note">Las sombras cambian al recargar la página.</p>
+    <button id="keysbtn2">Teclas (cambiar controles)</button>
     <button id="fs">Pantalla completa</button>
     <button id="quit">Salir al menú</button>
+  </div>
+</section>
+<section id="keys" class="screen center" hidden>
+  <div class="panel keyspanel">
+    <h2>Teclas</h2>
+    <p class="note">Pulsa el botón de una acción y luego la tecla que quieras. Si esa tecla ya la usaba otra acción, se intercambian. Esc cancela.</p>
+    <label for="aimmode">Forma de apuntar<select id="aimmode"><option value="toggle">Pulsar para activar y desactivar</option><option value="hold">Mantener pulsada</option></select></label>
+    <div id="keylist"></div>
+    <div class="row"><button id="keysreset">Restablecer</button><button id="keysdone" class="primary">LISTO</button></div>
   </div>
 </section>
 
@@ -307,7 +325,22 @@ const store = {
   get(k, d) { try { const v = localStorage.getItem('br_' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
   set(k, v) { try { localStorage.setItem('br_' + k, JSON.stringify(v)); } catch (e) { } }
 };
-const S = { name: store.get('name', ''), sens: store.get('sens', 1), vol: store.get('vol', 0.7), q: store.get('q', 0), br: store.get('br', 1.15) };
+// Teclas configurables (se guardan en este navegador)
+const KB_DEF = { fwd: 'KeyW', back: 'KeyS', left: 'KeyA', right: 'KeyD', fire: 'KeyV', aim: 'KeyZ', sprint: 'ShiftLeft', jump: 'Space', crouch: 'KeyC', reload: 'KeyR', use: 'KeyE', ability: 'KeyQ', wall: 'KeyT', gren: 'KeyG', heal: 'KeyH', veh: 'KeyF', seat: 'KeyX', map: 'KeyM' };
+const KB_NAMES = { fire: 'Disparar', aim: 'Apuntar', reload: 'Recargar', ability: 'Habilidad', use: 'Coger / tienda / reanimar', wall: 'Muro de hielo', gren: 'Granada', heal: 'Botiquín', jump: 'Saltar / paracaídas', sprint: 'Correr', crouch: 'Agacharse', veh: 'Subir / bajar del vehículo', seat: 'Cambiar de asiento', map: 'Mapa', fwd: 'Adelante', back: 'Atrás', left: 'Izquierda', right: 'Derecha' };
+const KB = Object.assign({}, KB_DEF);
+function normCode(c) { return c === 'ShiftRight' ? 'ShiftLeft' : c === 'ControlRight' ? 'ControlLeft' : c === 'AltRight' ? 'AltLeft' : c; }
+function keyLabel(c) {
+  if (!c) return '—';
+  const M = { Space: 'Espacio', ShiftLeft: 'Shift', ControlLeft: 'Ctrl', AltLeft: 'Alt', Tab: 'Tab', CapsLock: 'Bloq Mayús', Enter: 'Intro', Backspace: 'Borrar', ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→', Backquote: 'º', Minus: '-', Equal: '=', BracketLeft: '[', BracketRight: ']', Semicolon: 'Ñ', Quote: "'", Backslash: '\\', Comma: ',', Period: '.', Slash: '-', IntlBackslash: '<' };
+  if (M[c]) return M[c];
+  if (c.startsWith('Key')) return c.slice(3);
+  if (c.startsWith('Digit')) return c.slice(5);
+  if (c.startsWith('Numpad')) return 'Num ' + c.slice(6);
+  return c;
+}
+const kn = a => keyLabel(KB[a]);
+const S = { aimMode: store.get('aimmode', 'toggle'), name: store.get('name', ''), sens: store.get('sens', 1), vol: store.get('vol', 0.7), q: store.get('q', 0), br: store.get('br', 1.15) };
 
 // ===================== Motor 3D =====================
 const renderer = new T.WebGLRenderer({ antialias: S.q >= 1, powerPreference: 'high-performance' });
@@ -2431,7 +2464,7 @@ function useAbility() {
   if (ab.id === 'dash' && me.veh >= 0) { centerMsg('No puedes usar Impulso en un vehículo', 1); return; }
   me.abCd = ab.cd;
   if (ab.id === 'dash') {
-    const f = (keys.has('KeyW') ? 1 : 0) - (keys.has('KeyS') ? 1 : 0), st = (keys.has('KeyD') ? 1 : 0) - (keys.has('KeyA') ? 1 : 0);
+    const f = (keys.has(KB.fwd) ? 1 : 0) - (keys.has(KB.back) ? 1 : 0), st = (keys.has(KB.right) ? 1 : 0) - (keys.has(KB.left) ? 1 : 0);
     let dx = -Math.sin(me.yaw) * f + Math.cos(me.yaw) * st, dz = -Math.cos(me.yaw) * f - Math.sin(me.yaw) * st;
     if (Math.hypot(dx, dz) < 0.1) { dx = -Math.sin(me.yaw); dz = -Math.cos(me.yaw); }
     const l = Math.hypot(dx, dz); me.dashX = dx / l; me.dashZ = dz / l; me.dashT = 0.22;
@@ -2739,7 +2772,7 @@ function simVehicle(v, dt, f, s, hand) {
 }
 function driveVehicle(v, dt, f, s) {
   const VT = v.T;
-  const hit = simVehicle(v, dt, f, s, keys.has('Space'));
+  const hit = simVehicle(v, dt, f, s, keys.has(KB.jump));
   if (hit > 6) { shakeT = Math.max(shakeT, Math.min(0.45, hit * 0.025)); sfx('fist'); }
   if (v.landImp > 6) { shakeT = Math.max(shakeT, Math.min(0.5, v.landImp * 0.03)); sfx('fist'); puff(new T.Vector3(v.x, v.y + 0.1, v.z)); }
   me.ms.drive += Math.hypot(v.vx, v.vz) * dt;
@@ -3078,7 +3111,7 @@ function startMatch(opts) {
   showScreen(null);
   $('hud').hidden = false;
   feedEl.textContent = '';
-  centerMsg('¡Salta! Espacio abre el paracaídas · ' + tod.n + (match.ts > 1 ? ' · ' + (match.ts === 2 ? 'Dúos' : 'Escuadras') + ': tus compañeros van en azul' : ''), 5);
+  centerMsg('¡Salta! ' + kn('jump') + ' abre el paracaídas · ' + tod.n + (match.ts > 1 ? ' · ' + (match.ts === 2 ? 'Dúos' : 'Escuadras') + ': tus compañeros van en azul' : ''), 5);
   updateGrass(true);
   zoneWall.visible = true;
 }
@@ -3150,36 +3183,38 @@ addEventListener('mousedown', e => {
   if (e.button === 0) { mouseL = true; tryFire(true); }
   if (e.button === 2) mouseR = true;
 });
-addEventListener('mouseup', e => { if (e.button === 0 && !keys.has('KeyV')) mouseL = false; if (e.button === 2) { mouseR = false; zAim = false; } });
+addEventListener('mouseup', e => { if (e.button === 0 && !keys.has(KB.fire)) mouseL = false; if (e.button === 2) { mouseR = false; zAim = false; } });
 addEventListener('contextmenu', e => { if (match) e.preventDefault(); });
 addEventListener('wheel', e => { if (locked && match && me.st === 'play') switchSlot(me.cur === 0 ? 1 : 0); }, { passive: true });
 addEventListener('keydown', e => {
   const tag = e.target && e.target.tagName;
   if (tag === 'INPUT' || tag === 'SELECT') return;
   if (!match) return;
-  if (shopOpen) { if ((e.code === 'KeyE' || e.code === 'Escape') && !e.repeat) closeShop(e.code === 'KeyE'); return; }
-  if (['Space', 'Tab', 'ArrowUp', 'ArrowDown'].includes(e.code)) e.preventDefault();
+  if (!$('keys').hidden || !$('pause').hidden) return;
+  const code = normCode(e.code);
+  if (shopOpen) { if ((code === KB.use || code === 'Escape') && !e.repeat) closeShop(code === KB.use); return; }
+  if (['Space', 'Tab', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'AltLeft'].includes(code) || Object.values(KB).includes(code)) e.preventDefault();
   if (e.repeat) return;
-  keys.add(e.code);
+  keys.add(code);
   if (me.st !== 'play') return;
-  if (me.down) { if (e.code === 'KeyM') $('bigmap').hidden = !$('bigmap').hidden; return; }
-  if (e.code === 'KeyV') { mouseL = true; tryFire(true); }
-  if (e.code === 'KeyZ') { mouseR = !mouseR; zAim = mouseR; }
-  if (e.code === 'KeyR') startReload();
-  if (e.code === 'KeyE') { if (nearestLoot(me.x, me.z, 2.2, x => Math.abs(x.y - me.y) < 1.8)) pickupNear(true); else if (nearShop()) openShop(); }
+  if (me.down) { if (code === KB.map) $('bigmap').hidden = !$('bigmap').hidden; return; }
+  if (code === KB.fire) { mouseL = true; tryFire(true); }
+  if (code === KB.aim) { mouseR = S.aimMode === 'hold' ? true : !mouseR; zAim = mouseR; }
+  if (code === KB.reload) startReload();
+  if (code === KB.use) { if (nearestLoot(me.x, me.z, 2.2, x => Math.abs(x.y - me.y) < 1.8)) pickupNear(true); else if (nearShop()) openShop(); }
   if (e.code === 'Digit1') switchSlot(0);
   if (e.code === 'Digit2') switchSlot(1);
-  if (e.code === 'KeyH') startHeal();
-  if (e.code === 'KeyG') throwGrenade();
-  if (e.code === 'KeyT') deployWall();
-  if (e.code === 'KeyQ') useAbility();
-  if (e.code === 'KeyF') { if (me.veh >= 0) exitVehicle(); else enterVehicle(); }
-  if (e.code === 'KeyX' && me.veh >= 0) switchSeat();
-  if (e.code === 'KeyC') me.crouch = !me.crouch;
-  if (e.code === 'KeyM') $('bigmap').hidden = !$('bigmap').hidden;
-  if (e.code === 'Space' && me.drop === 1) me.drop = 2;
+  if (code === KB.heal) startHeal();
+  if (code === KB.gren) throwGrenade();
+  if (code === KB.wall) deployWall();
+  if (code === KB.ability) useAbility();
+  if (code === KB.veh) { if (me.veh >= 0) exitVehicle(); else enterVehicle(); }
+  if (code === KB.seat && me.veh >= 0) switchSeat();
+  if (code === KB.crouch) me.crouch = !me.crouch;
+  if (code === KB.map) $('bigmap').hidden = !$('bigmap').hidden;
+  if (code === KB.jump && me.drop === 1) me.drop = 2;
 });
-addEventListener('keyup', e => { keys.delete(e.code); if (e.code === 'KeyV') mouseL = false; });
+addEventListener('keyup', e => { const code = normCode(e.code); keys.delete(code); if (code === KB.fire) mouseL = false; if (code === KB.aim && S.aimMode === 'hold') { mouseR = false; zAim = false; } });
 addEventListener('blur', () => { keys.clear(); mouseL = mouseR = false; });
 
 function curWeapon() { const s = me.slots[me.cur]; return s ? WEAPONS[s.k] : FISTS; }
@@ -3318,8 +3353,8 @@ function updateProjectiles(dt) {
 
 // ----- Actualización del jugador -----
 function updateMe(dt, zone) {
-  const f = (keys.has('KeyW') ? 1 : 0) - (keys.has('KeyS') ? 1 : 0);
-  const s = (keys.has('KeyD') ? 1 : 0) - (keys.has('KeyA') ? 1 : 0);
+  const f = (keys.has(KB.fwd) ? 1 : 0) - (keys.has(KB.back) ? 1 : 0);
+  const s = (keys.has(KB.right) ? 1 : 0) - (keys.has(KB.left) ? 1 : 0);
   const fx = -Math.sin(me.yaw), fz = -Math.cos(me.yaw), rx = Math.cos(me.yaw), rz = -Math.sin(me.yaw);
   let mx = fx * f + rx * s, mz = fz * f + rz * s;
   const ml = Math.hypot(mx, mz);
@@ -3332,12 +3367,12 @@ function updateMe(dt, zone) {
     seatOn(v, me.seat);
     if (me.seat === 0) {
       $('healbar').hidden = true;
-      $('prompt').textContent = v.T.n + ' · ' + Math.round(Math.abs(v.speed) * 3.6) + ' km/h · X cambiar de asiento · F bajar';
+      $('prompt').textContent = v.T.n + ' · ' + Math.round(Math.abs(v.speed) * 3.6) + ' km/h · ' + kn('seat') + ' cambiar de asiento · ' + kn('veh') + ' bajar';
       return;
     }
     tickTimers(dt);
     if (mouseL) tryFire(false);
-    $('prompt').textContent = v.T.n + ' · pasajero · X cambiar de asiento · F bajar';
+    $('prompt').textContent = v.T.n + ' · pasajero · ' + kn('seat') + ' cambiar de asiento · ' + kn('veh') + ' bajar';
     return;
   }
   if (me.drop) {
@@ -3364,7 +3399,7 @@ function updateMe(dt, zone) {
   tickTimers(dt);
   // Aguante: correr lo gasta; si se vacía, hay que recuperar un poco antes de volver a correr
   if (me.stam == null) me.stam = 100;
-  me.sprint = (keys.has('ShiftLeft') || keys.has('ShiftRight')) && !me.tired;
+  me.sprint = keys.has(KB.sprint) && !me.tired;
   if (me.sprint && (f <= 0 || mouseR)) me.sprint = false;
   if (me.sprint) me.crouch = false;
   let speed = me.crouch ? 2.4 : me.sprint ? 7.6 : 4.8;
@@ -3396,7 +3431,7 @@ function updateMe(dt, zone) {
   collide(me, 0.4);
   // Si un obstáculo me paró, la velocidad también se pierde (no "resbalo" pegado a la pared)
   if (dt > 0 && me.dashT <= 0) { const ax = (me.x - px) / dt, az = (me.z - pz) / dt; if (Math.hypot(ax, az) < Math.hypot(me.vx, me.vz) - 0.5) { me.vx = ax; me.vz = az; } }
-  if (keys.has('Space') && me.onGround && !me.swim && me.stam >= 8) { me.vy = 7.0; me.onGround = false; me.crouch = false; me.stam -= 8; }
+  if (keys.has(KB.jump) && me.onGround && !me.swim && me.stam >= 8) { me.vy = 7.0; me.onGround = false; me.crouch = false; me.stam -= 8; }
   const vy0 = me.vy, wasAir = !me.onGround;
   vertical(me, dt);
   if (wasAir && me.onGround && !me.swim && vy0 < -8) me.landT = Math.min(0.35, (-vy0 - 8) * 0.05);
@@ -3407,20 +3442,20 @@ function updateMe(dt, zone) {
   // Reanimar a un compañero: mantener E cerca de él
   const dn = teamSize() > 1 ? downedAllyNear(myKey(), me.x, me.z, 2.3) : null;
   if (dn) {
-    if (keys.has('KeyE')) {
+    if (keys.has(KB.use)) {
       me.revT += dt; me.moving = false;
       $('healbar').hidden = false;
       $('healbar').firstElementChild.style.width = (100 * me.revT / REVIVE_TIME) + '%';
       if (me.revT >= REVIVE_TIME) { me.revT = 0; me.revives++; doRevive(dn.key); feed(me.name + ' reanimó a ' + dn.name, true); }
     } else me.revT = 0;
-    $('prompt').textContent = 'Mantén E · reanimar a ' + dn.name;
+    $('prompt').textContent = 'Mantén ' + kn('use') + ' · reanimar a ' + dn.name;
     return;
   }
   me.revT = 0;
   const near = pickupNear(false);
   const nv = near ? null : nearVehicle();
   const shp = near ? null : nearShop();
-  $('prompt').textContent = near ? 'E · coger ' + itemName(near.type) : shp ? 'E · abrir la tienda (🪙 ' + me.coins + ')' : nv ? 'F · subir a ' + nv.T.n + (freeSeat(nv) === 0 ? ' (conducir)' : ' (pasajero)') : '';
+  $('prompt').textContent = near ? kn('use') + ' · coger ' + itemName(near.type) : shp ? kn('use') + ' · abrir la tienda (🪙 ' + me.coins + ')' : nv ? kn('veh') + ' · subir a ' + nv.T.n + (freeSeat(nv) === 0 ? ' (conducir)' : ' (pasajero)') : '';
 }
 function tickTimers(dt) {
   if (me.healT > 0) {
@@ -3454,13 +3489,13 @@ function updateCamera(dt) {
   const scoped = aiming && w.zoom >= 2.5;
   // Respiración: la mira se mueve; Shift la estabiliza unos segundos
   swayT += dt;
-  const holding = scoped && (keys.has('ShiftLeft') || keys.has('ShiftRight')) && breath > 0;
+  const holding = scoped && keys.has(KB.sprint) && breath > 0;
   if (holding) breath = Math.max(0, breath - dt); else breath = Math.min(4, breath + dt * 0.8);
   const amp = scoped ? (holding ? 0.0007 : 0.007 * (me.moving ? 2 : 1) * (breath <= 0 ? 1.8 : 1)) : 0;
   const yawS = me.yaw + Math.sin(swayT * 0.9) * amp, pitS = me.pitch + Math.sin(swayT * 1.4 + 1) * amp * 0.7;
   $('scope').hidden = !scoped; $('cross').style.display = scoped ? 'none' : '';
   $('breath').hidden = !scoped;
-  if (scoped) $('breath').textContent = breath > 0 ? 'Shift: contener la respiración (' + breath.toFixed(1) + ' s)' : 'Sin aliento…';
+  if (scoped) $('breath').textContent = breath > 0 ? kn('sprint') + ': contener la respiración (' + breath.toFixed(1) + ' s)' : 'Sin aliento…';
   const dir = new T.Vector3(-Math.sin(yawS) * Math.cos(pitS), Math.sin(pitS), -Math.cos(yawS) * Math.cos(pitS));
   const right = new T.Vector3(Math.cos(me.yaw), 0, -Math.sin(me.yaw));
   let dist = drv ? drv.T.camDist : me.drop ? 7.5 : aiming ? (scoped ? 0.6 : 1.9) : 3.6;
@@ -3695,9 +3730,10 @@ function updateHUD(dt, zone) {
     b.textContent = s ? (me.reloadT > 0 && i === me.cur ? 'recargando…' : s.mag + ' / ' + me.ammo[WEAPONS[s.k].ammo]) : '';
     el.append(a, b);
   }
-  $('meds').textContent = 'H · Botiquines: ' + me.meds + '  ·  G · Granadas: ' + me.grens + '  ·  T · Muros: ' + me.walls + (me.armorLvl ? '  ·  ' + VEST[me.armorLvl].n : '');
+  $('meds').textContent = kn('heal') + ' · Botiquines: ' + me.meds + '  ·  ' + kn('gren') + ' · Granadas: ' + me.grens + '  ·  ' + kn('wall') + ' · Muros: ' + me.walls + (me.armorLvl ? '  ·  ' + VEST[me.armorLvl].n : '');
   const ab = curAbility(), abOn = (ab.id === 'radar' && me.radarT > 0) || (ab.id === 'shield' && me.shieldT > 0) || (ab.id === 'heal' && me.hotT > 0);
-  $('abil').textContent = 'Q · ' + ab.n + ' · ' + (abOn ? 'activa' : me.abCd > 0 ? Math.ceil(me.abCd) + ' s' : 'lista');
+  $('aimhint').textContent = kn('fire') + ' disparar · ' + kn('aim') + ' apuntar';
+  $('abil').textContent = kn('ability') + ' · ' + ab.n + ' · ' + (abOn ? 'activa' : me.abCd > 0 ? Math.ceil(me.abCd) + ' s' : 'lista');
   $('abil').className = abOn ? 'on' : me.abCd > 0 ? '' : 'ready';
   $('lockhint').hidden = locked || me.st !== 'play' || !$('pause').hidden;
 }
@@ -3790,8 +3826,38 @@ function spectateCam(dt) {
 canvas.addEventListener('mousedown', () => { if (spectate) specIdx++; });
 
 // ===================== Pantallas =====================
+{ const sv = store.get('keys', null); if (sv && typeof sv === 'object') for (const a in KB_DEF) if (typeof sv[a] === 'string' && sv[a]) KB[a] = sv[a]; }
+let keysBack = 'menu', keyWait = null;
+function renderKeyNames() { document.querySelectorAll('i[data-k]').forEach(el => { el.textContent = kn(el.dataset.k); }); }
+function renderKeys() {
+  const list = $('keylist'); list.textContent = '';
+  for (const a of Object.keys(KB_NAMES)) {
+    const row = document.createElement('div'); row.className = 'kr';
+    const l = document.createElement('span'); l.textContent = KB_NAMES[a]; row.appendChild(l);
+    const b = document.createElement('button'); b.textContent = keyWait === a ? 'Pulsa una tecla…' : kn(a); if (keyWait === a) b.className = 'wait';
+    b.setAttribute('aria-label', 'Cambiar tecla de ' + KB_NAMES[a]);
+    b.addEventListener('click', () => { keyWait = keyWait === a ? null : a; renderKeys(); });
+    row.appendChild(b); list.appendChild(row);
+  }
+  $('aimmode').value = S.aimMode;
+  renderKeyNames();
+}
+function openKeys(from) { keysBack = from; keyWait = null; renderKeys(); showScreen('keys'); }
+function closeKeys() { keyWait = null; store.set('keys', KB); renderKeyNames(); showScreen(keysBack); }
+// Captura de la nueva tecla (antes que los controles del juego)
+addEventListener('keydown', e => {
+  if (!keyWait || $('keys').hidden) return;
+  e.preventDefault(); e.stopImmediatePropagation();
+  if (e.code === 'Escape') { keyWait = null; renderKeys(); return; }
+  const c = normCode(e.code), a = keyWait;
+  const other = Object.keys(KB).find(k => k !== a && KB[k] === c);
+  if (other) KB[other] = KB[a];
+  KB[a] = c; keyWait = null;
+  store.set('keys', KB);
+  renderKeys();
+}, true);
 function showScreen(id) {
-  for (const s of ['menu', 'lobby', 'pause', 'over']) $(s).hidden = s !== id;
+  for (const s of ['menu', 'lobby', 'pause', 'over', 'keys']) $(s).hidden = s !== id;
   if (id === 'menu') renderProfile();
 }
 function showOver(won) {
@@ -3829,6 +3895,12 @@ $('sens').value = S.sens; $('vol').value = S.vol; $('bright').value = S.br; $('q
 renderProfile();
 $('outfit').addEventListener('change', () => { prof.outfit = +$('outfit').value | 0; saveProf(); });
 $('shopclose').addEventListener('click', () => closeShop(true));
+$('keysbtn').addEventListener('click', () => openKeys('menu'));
+$('keysbtn2').addEventListener('click', () => openKeys('pause'));
+$('keysdone').addEventListener('click', closeKeys);
+$('keysreset').addEventListener('click', () => { Object.assign(KB, KB_DEF); store.set('keys', KB); keyWait = null; renderKeys(); });
+$('aimmode').addEventListener('change', () => { S.aimMode = $('aimmode').value; store.set('aimmode', S.aimMode); });
+renderKeyNames();
 $('ability').addEventListener('change', () => { prof.ability = +$('ability').value | 0; saveProf(); $('abdesc').textContent = curAbility().d; });
 function cleanName() {
   const n = $('name').value.replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 16) || 'Jugador';
